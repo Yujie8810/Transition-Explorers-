@@ -76,7 +76,7 @@ function ProposalForm({ meeting }: { meeting: CheckIn }) {
       <Text style={styles.body}>Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
       <Text style={styles.label}>Duration</Text>
       <View style={styles.row} accessibilityRole="radiogroup">{([15, 30] as const).map(minutes => <Pressable key={minutes}
-        accessibilityRole="radio" accessibilityState={{ checked: duration === minutes }} onPress={() => setDuration(minutes)}
+        accessibilityRole="radio" aria-checked={duration === minutes} accessibilityState={{ checked: duration === minutes }} onPress={() => setDuration(minutes)}
         style={[styles.choice, duration === minutes && styles.selected]}><Text style={styles.label}>{minutes} minutes</Text></Pressable>)}</View>
       <AppButton label="Review new time" onPress={() => { const problem = validate(); setError(problem); if (!problem) setReview(true); }} />
     </>}

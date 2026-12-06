@@ -8,16 +8,23 @@ import { AppButton } from '../../components/AppButton';
 import { usePeople } from '../people/PeopleProvider';
 import { theme } from '../../theme';
 
+const expertiseAliases: Record<string, string> = {
+  'code review': 'Code reviews', 'code reviews': 'Code reviews', 'reviewing code': 'Code reviews',
+  'tester': 'Software testing', 'testing skills': 'Software testing', 'software testing': 'Software testing',
+};
+const expertiseName = (value: string) => expertiseAliases[value.trim().toLowerCase()] ?? value.trim();
+const expertiseKey = (value: string) => expertiseName(value).toLowerCase();
+
 export default function PeopleScreen() {
   const { people: guides, loadError, ready, reload } = usePeople();
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
   const [searchText, setSearchText] = useState('');
   const [selectedExpertise, setSelectedExpertise] = useState('All');
 
-  const expertiseOptions = [
-    'All',
-    ...new Set(guides.flatMap((guide) => guide.expertise)),
-  ];
+  const [showFilters, setShowFilters] = useState(false);
+  const expertiseOptions = useMemo(() => [...new Map(guides.flatMap(guide =>
+    guide.expertise.map(skill => [expertiseKey(skill), expertiseName(skill)] as const))).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1])), [guides]);
 
   const filteredGuides = useMemo(() => {
     const query = searchText.trim().toLowerCase();
@@ -27,12 +34,12 @@ export default function PeopleScreen() {
         guide.name.toLowerCase().includes(query) ||
         guide.role.toLowerCase().includes(query) ||
         guide.expertise.some((skill) =>
-          skill.toLowerCase().includes(query),
+          (skill.toLowerCase().includes(query) || expertiseKey(skill).includes(query)),
         );
 
       const matchesExpertise =
         selectedExpertise === 'All' ||
-        guide.expertise.includes(selectedExpertise);
+        guide.expertise.some(skill => expertiseKey(skill) === selectedExpertise);
 
       return matchesSearch && matchesExpertise;
     });
@@ -43,10 +50,10 @@ export default function PeopleScreen() {
       title="Find your people"
       subtitle="Connect with graduates who can help you navigate your first job."
     >
-      <AppButton variant="secondary" label="Add or edit your People profile" onPress={() => router.push('/profile')} />
+      <AppButton variant="secondary" label="Your Circle" onPress={() => router.push('/network')} />
       {!ready && !loadError ? <Text>Loading community profiles…</Text> : null}
       {loadError ? <Text accessibilityRole="alert">{loadError}</Text> : null}
-      <AppButton variant="secondary" label="Refresh people" onPress={reload} />
+      {loadError ? <AppButton variant="secondary" label="Retry loading profiles" onPress={reload} /> : null}
       <TextInput
         style={styles.searchInput}
         placeholder="Search name, role, or skill..."
@@ -56,18 +63,21 @@ export default function PeopleScreen() {
         accessibilityLabel="Search graduates"
       />
 
-      <Text style={styles.sectionTitle}>Filter by expertise</Text>
+      <AppButton variant="secondary"
+        label={showFilters ? 'Hide expertise filters' : selectedExpertise === 'All' ? 'Filter by expertise' : `Expertise: ${expertiseOptions.find(([key]) => key === selectedExpertise)?.[1] ?? selectedExpertise}`}
+        onPress={() => setShowFilters(!showFilters)} />
 
-      <View style={styles.filterContainer} accessibilityRole="radiogroup" accessibilityLabel="Filter by expertise">
-        {expertiseOptions.map((expertise) => {
-          const isSelected = selectedExpertise === expertise;
+      {showFilters ? <View style={styles.filterContainer} accessibilityRole="radiogroup" accessibilityLabel="Filter by expertise">
+        {[['All', 'All'], ...expertiseOptions].map(([key, expertise]) => {
+          const isSelected = selectedExpertise === key;
 
           return (
             <Pressable
-              key={expertise}
+              key={key}
               accessibilityRole="radio"
+              aria-checked={isSelected}
               accessibilityState={{ checked: isSelected }}
-              onPress={() => setSelectedExpertise(expertise)}
+              onPress={() => setSelectedExpertise(key)}
               style={[
                 styles.filterOption,
                 isSelected && styles.selectedFilter,
@@ -77,7 +87,7 @@ export default function PeopleScreen() {
             </Pressable>
           );
         })}
-      </View>
+      </View> : null}
 
       <Text style={styles.resultCount}>
         {filteredGuides.length}{' '}
@@ -88,10 +98,10 @@ export default function PeopleScreen() {
         <View key={guide.id} style={styles.personCard}>
           <Text style={styles.personName}>{guide.name}</Text>
 
-          <Text style={styles.personRole}>{guide.role}</Text>
+          <Text style={styles.personRole}>{guide.role}{guide.listed === undefined ? ' · Demo graduate' : ''}</Text>
 
           <Text style={styles.expertise}>
-            {guide.expertise.join(' · ')}
+            {[...new Set(guide.expertise.map(expertiseName))].join(' · ')}
           </Text>
 
           <AppButton
@@ -112,11 +122,6 @@ export default function PeopleScreen() {
         </Text>
       )}
 
-      <AppButton
-        variant="secondary"
-        label="View Your Circle"
-        onPress={() => router.push('/network')}
-      />
     </Screen>
   );
 }
@@ -129,12 +134,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     fontSize: 16,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: theme.colors.ink,
-    marginTop: 8,
   },
   filterContainer: {
     flexDirection: 'row',

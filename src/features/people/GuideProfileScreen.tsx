@@ -39,6 +39,7 @@ export default function GuideProfileScreen() {
         <Text style={styles.expertise}>{graduate.expertise.join(' · ')}</Text>
       </View>
 
+      {graduate.listed === undefined ? <Text style={styles.aboutText}>Demo graduate. You can practice with this profile and save personal plans.</Text> : null}
       <View style={styles.aboutSection}>
         <Text style={styles.sectionTitle}>About</Text>
         <Text style={styles.aboutText}>
@@ -50,16 +51,6 @@ export default function GuideProfileScreen() {
       {error ? <Text style={styles.emptyMessage}>{error}</Text> : null}
       {network.loadError ? <><Text style={styles.emptyMessage}>{network.loadError}</Text><AppButton label="Retry loading" onPress={network.reload} /></> : null}
       <AppButton
-        label={network.contactIds.includes(graduate.id) ? 'View in Your Circle' : saving ? 'Saving…' : 'Add to Your Circle'}
-        disabled={!network.ready || saving}
-        onPress={() => {
-          if (network.contactIds.includes(graduate.id)) { router.push('/network'); return; }
-          setSaving(true); setError('');
-          network.addContact(graduate.id).catch(() => setError('Could not save this contact. Please try again.')).finally(() => setSaving(false));
-        }}
-      />
-      <AppButton
-        variant="secondary"
         label="Ask for guidance"
         onPress={() =>
           router.push({
@@ -67,6 +58,15 @@ export default function GuideProfileScreen() {
             params: { id: graduate.id },
           })
         }
+      />
+      <AppButton variant="secondary"
+        label={network.contactIds.includes(graduate.id) ? 'Open Circle contacts' : saving ? 'Saving…' : 'Add to Your Circle'}
+        disabled={!network.ready || saving}
+        onPress={() => {
+          if (network.contactIds.includes(graduate.id)) { router.push('/network/contacts'); return; }
+          setSaving(true); setError('');
+          network.addContact(graduate.id).catch(() => setError('Could not save this contact. Please try again.')).finally(() => setSaving(false));
+        }}
       />
       </>}
     </Screen>

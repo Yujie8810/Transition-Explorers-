@@ -10,7 +10,9 @@ function load(file, imports = {}) {
   const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
-  vm.runInNewContext(source, { exports: module.exports, require(name) {
+  vm.runInNewContext(source, { exports: module.exports,
+    setInterval: () => 1, clearInterval: () => {},
+    require(name) {
     if (name in imports) return imports[name];
     throw new Error(`Unexpected import: ${name}`);
   }});
@@ -72,6 +74,7 @@ function mountProvider(file, exportName, disk, accountId, api = {}) {
   const jsx = (type, props) => ({ type, props });
   const exports = load(file, {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
     '@react-native-async-storage/async-storage': { __esModule: true, default: disk },
     '../../data/sampleData': { sampleAdvice: [], sampleGuides: [{ id: 'taylor' }] },
     './adviceApi': api,

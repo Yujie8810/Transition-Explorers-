@@ -5,6 +5,7 @@ import {
   useEffect,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 
 import { sampleAdvice } from '../../data/sampleData';
 import { Advice, Topic } from '../../types';
@@ -143,33 +144,57 @@ export function AdviceProvider({
     setAttempt(value => value + 1);
   };
 
-  // Load questions when the account changes or reload is requested.
+  // Keep shared questions current while the app is in the foreground.
   useEffect(() => {
     let active = true;
+    let loading = false;
+    let hasLoaded = false;
+    let appState = AppState.currentState;
 
-    setReady(false);
     setLoadError('');
 
-    fetchQuestions()
-      .then(data => {
-        const next = data.map(mapQuestion);
+    const refresh = () => {
+      if (!active || loading) return;
+      loading = true;
 
-        // Ignore a response if this provider has been unmounted.
-        if (active) {
-          setQuestions(next);
-          setReady(true);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setLoadError(
-            'Questions could not be loaded. Check your connection and retry.',
-          );
-        }
-      });
+      return fetchQuestions()
+        .then(data => {
+          const next = data.map(mapQuestion);
+
+          // Ignore responses after logout or a newer reload.
+          if (active) {
+            setQuestions(next);
+            setReady(true);
+            setLoadError('');
+            hasLoaded = true;
+          }
+        })
+        .catch(() => {
+          // A background failure should leave the loaded feed usable.
+          if (active && !hasLoaded) {
+            setLoadError(
+              'Questions could not be loaded. Check your connection and retry.',
+            );
+          }
+        })
+        .finally(() => {
+          loading = false;
+        });
+    };
+
+    void refresh();
+    const timer = setInterval(() => {
+      if (appState === 'active') void refresh();
+    }, 3000);
+    const subscription = AppState.addEventListener('change', nextState => {
+      appState = nextState;
+      if (nextState === 'active') void refresh();
+    });
 
     return () => {
       active = false;
+      clearInterval(timer);
+      subscription.remove();
     };
   }, [accountId, attempt]);
 

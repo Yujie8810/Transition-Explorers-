@@ -7,10 +7,11 @@ import { theme } from '../../theme';
 import { AdviceCard, GuideByline } from './AdviceCard';
 import { questionAuthorLabel } from './questionAuthor';
 import { isPostedQuestion, useAdvice } from './AdviceProvider';
+import { useAuth } from '../auth/AuthProvider';
 import { firstName } from './answers';
 import { useAnswers } from './AnswersProvider';
 import { findSimilar } from './search';
-import { ActionButton, AdviceScreen, announce, SectionLabel, TextLink } from './ui';
+import { ActionButton, AdviceScreen, announce, ConfirmDialog, SectionLabel, Snackbar, TextLink } from './ui';
 
 /**
  * Owner: Mourede.
@@ -23,6 +24,7 @@ import { ActionButton, AdviceScreen, announce, SectionLabel, TextLink } from './
 export default function AdviceDetailScreen() {
   // The [id] part of the URL, e.g. "first-week" for /advice/first-week.
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { account } = useAuth();
   const { posts, findPost } = useAdvice();
   const {
     isSaved, saveAdvice, removeAdvice,
@@ -35,6 +37,8 @@ export default function AdviceDetailScreen() {
     answersFor,
     findGuide,
     postAnswer,
+    editAnswer,
+    removeAnswer,
     ready: answersReady,
     loadError: answersError,
     reload: reloadAnswers,
@@ -43,7 +47,11 @@ export default function AdviceDetailScreen() {
   const [answerPosting, setAnswerPosting] = useState(false);
   const [answerError, setAnswerError] = useState('');
   const [answerNotice, setAnswerNotice] = useState('');
-  const [notice, setNotice] = useState<{ answerId: string; text: string; viewSaved: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ answerId: string; text: string; action?: 'view' | 'undo' } | null>(null);
+  const [answerEdit, setAnswerEdit] = useState<{ id: string; body: string } | null>(null);
+  const [answerToDelete, setAnswerToDelete] = useState<string | null>(null);
+  const [manageError, setManageError] = useState('');
+  const [savingChange, setSavingChange] = useState(false);
   const hideNotice = useRef<ReturnType<typeof setTimeout>>(undefined);
   const post = findPost(id);
 
@@ -56,6 +64,7 @@ export default function AdviceDetailScreen() {
   }
 
   const answers = answersFor(post.id);
+  const details = post.body.trim() !== post.title.trim() ? post.body.trim() : '';
   const similar = findSimilar(`${post.title} ${post.body}`, post.topic, posts, { excludeId: post.id });
   const posted = isPostedQuestion(post) ? post : null;
   const parent = posted?.followUpOf ? findPost(posted.followUpOf) : undefined;
@@ -83,10 +92,10 @@ export default function AdviceDetailScreen() {
   };
 
   // The confirmation appears under the answer that was tapped, so it is always on screen.
-  const showNotice = (answerId: string, text: string, viewSaved: boolean) => {
-    setNotice({ answerId, text, viewSaved });
+  const showNotice = (answerId: string, text: string, action?: 'view' | 'undo') => {
+    setNotice({ answerId, text, action });
     clearTimeout(hideNotice.current);
-    hideNotice.current = setTimeout(() => setNotice(null), 5000);
+    hideNotice.current = setTimeout(() => setNotice(null), 6000);
   };
 
   const toggleSave = async (answerId: string) => {
@@ -95,19 +104,53 @@ export default function AdviceDetailScreen() {
       if (wasSaved) await removeAdvice(answerId);
       else await saveAdvice(answerId, post.id);
       const message = wasSaved ? 'Tip removed from Saved.' : 'Tip saved.';
-      showNotice(answerId, message, !wasSaved);
+      showNotice(answerId, message, wasSaved ? 'undo' : 'view');
       announce(message);
     } catch {
-      showNotice(answerId, 'That did not work. Please try again.', false);
+      showNotice(answerId, 'That did not work. Please try again.');
       announce('That did not work. Please try again.');
     }
   };
 
+  const undoRemove = async (answerId: string) => {
+    try {
+      await saveAdvice(answerId, post.id);
+      showNotice(answerId, 'Tip restored.');
+    } catch {
+      showNotice(answerId, 'Could not restore this tip. Try again.', 'undo');
+    }
+  };
+
+  const saveAnswerEdit = async () => {
+    if (!answerEdit || savingChange) return;
+    setSavingChange(true); setManageError('');
+    try {
+      await editAnswer(answerEdit.id, answerEdit.body);
+      showNotice(answerEdit.id, 'Answer updated.');
+      setAnswerEdit(null);
+    } catch (cause) {
+      setManageError(cause instanceof Error ? cause.message : 'Could not update this answer.');
+    } finally { setSavingChange(false); }
+  };
+
+  const confirmDelete = async () => {
+    if (!answerToDelete || savingChange) return;
+    setSavingChange(true); setManageError('');
+    try {
+      await removeAnswer(answerToDelete);
+      reloadSaves();
+      setAnswerToDelete(null);
+      setAnswerNotice('Answer deleted.');
+      announce('Answer deleted.');
+    } catch {
+      setManageError('Could not delete this answer. Please try again.');
+    } finally { setSavingChange(false); }
+  };
+
   return <AdviceScreen eyebrow={post.topic.toUpperCase()} title={post.title}
     subtitle={`${answers.length} ${answers.length === 1 ? 'answer' : 'answers'}`}>
-    <View style={styles.question}>
-      <Text style={styles.questionLabel}>THE QUESTION</Text>
-      <Text style={styles.questionText}>{post.body || post.title}</Text>
+    {details || posted ? <View style={styles.question}>
+      {details ? <Text style={styles.questionText}>{details}</Text> : null}
       {posted ? (
         <Text style={styles.questionMeta}>
           {questionAuthorLabel(posted)}
@@ -115,32 +158,7 @@ export default function AdviceDetailScreen() {
       ) : null}
       {parent ? <TextLink label={`Follow-up to: ${parent.title} ›`} accessibilityLabel={`Open the original question, ${parent.title}`}
         onPress={() => router.push(`/advice/${parent.id}`)} /> : null}
-    </View>
-
-    {/* Only database questions can receive real answers. */}
-    {posted ? (
-      <View style={styles.answer}>
-        <Text style={styles.questionLabel}>SHARE YOUR EXPERIENCE</Text>
-        <TextInput
-          accessibilityLabel="Your answer"
-          placeholder="What advice would you give?"
-          placeholderTextColor={colors.muted}
-          value={answerDraft}
-          onChangeText={setAnswerDraft}
-          multiline
-          maxLength={5000}
-          editable={!answerPosting}
-          style={styles.answerInput}
-        />
-        {answerError ? <Text accessibilityRole="alert">{answerError}</Text> : null}
-        {answerNotice ? <Text accessibilityLiveRegion="polite">{answerNotice}</Text> : null}
-        <ActionButton
-          label={answerPosting ? 'Posting…' : 'Post answer'}
-          disabled={answerPosting || !answersReady || !answerDraft.trim()}
-          onPress={() => void submitAnswer()}
-        />
-      </View>
-    ) : null}
+    </View> : null}
 
     {!answersReady ? (
       <View>
@@ -161,11 +179,14 @@ export default function AdviceDetailScreen() {
       </View>
     ) : null}
 
-    <SectionLabel>Voices from the field</SectionLabel>
+    <SectionLabel>Answers</SectionLabel>
+    {answerNotice ? <Text accessibilityLiveRegion="polite">{answerNotice}</Text> : null}
     {!answersReady ? null : answers.length === 0 ? (
-      <Text style={styles.empty}>No answers yet. The similar experiences below may help in the meantime.</Text>
+      <Text style={styles.empty}>No answers yet.</Text>
     ) : answers.map(answer => {
       const guide = findGuide(answer.guideId);
+      const editing = answerEdit?.id === answer.id;
+      const ownsAnswer = !!posted && answer.guideId === account?.id;
       const saved = isSaved(answer.id);
       return (
         <View key={answer.id} style={styles.answer}>
@@ -179,7 +200,17 @@ export default function AdviceDetailScreen() {
               <GuideByline guide={guide} link={`View ${firstName(guide.name)}’s profile`} />
             </Pressable>
           ) : null}
-          <Text style={styles.answerBody}>“{answer.body}”</Text>
+          {editing ? <>
+            <TextInput accessibilityLabel="Edit your answer" value={answerEdit.body} editable={!savingChange}
+              onChangeText={body => setAnswerEdit({ id: answer.id, body })} multiline maxLength={5000} style={styles.answerInput} />
+            {manageError ? <Text accessibilityRole="alert">{manageError}</Text> : null}
+            <ActionButton label="Save answer" disabled={savingChange || !answerEdit.body.trim()} onPress={() => void saveAnswerEdit()} />
+            <ActionButton variant="secondary" label="Cancel editing" disabled={savingChange} onPress={() => setAnswerEdit(null)} />
+          </> : <Text style={styles.answerBody}>“{answer.body}”</Text>}
+          {ownsAnswer && !answerEdit ? <View style={styles.actions}>
+            <TextLink label="Edit answer" onPress={() => { setManageError(''); setAnswerEdit({ id: answer.id, body: answer.body }); }} />
+            <TextLink label="Delete answer" onPress={() => { setManageError(''); setAnswerToDelete(answer.id); }} />
+          </View> : null}
           <View style={styles.actions}>
             <Pressable onPress={() => toggleSave(answer.id)}
               disabled={!savesReady || savesBusy}
@@ -198,15 +229,41 @@ export default function AdviceDetailScreen() {
               </Pressable>
             ) : null}
           </View>
-          {notice?.answerId === answer.id ? (
-            <View style={styles.notice} accessibilityLiveRegion="polite" aria-live="polite">
-              <Text style={styles.noticeText}>{notice.text}</Text>
-              {notice.viewSaved ? <TextLink label="View saved" onDark onPress={() => router.dismissTo('/saved')} /> : null}
-            </View>
-          ) : null}
+          {notice?.answerId === answer.id ? <Snackbar inline message={notice.text}
+            actionLabel={notice.action === 'view' ? 'View saved' : notice.action === 'undo' ? 'Undo' : undefined}
+            onAction={notice.action === 'view' ? () => router.push('/saved') : () => void undoRemove(answer.id)} /> : null}
         </View>
       );
     })}
+
+    {/* Only database questions can receive real answers. */}
+    {posted ? (
+      <View style={styles.answer}>
+        <Text style={styles.questionLabel}>SHARE YOUR EXPERIENCE</Text>
+        <TextInput
+          accessibilityLabel="Your answer"
+          placeholder="What advice would you give?"
+          placeholderTextColor={colors.muted}
+          value={answerDraft}
+          onChangeText={setAnswerDraft}
+          multiline
+          maxLength={5000}
+          editable={!answerPosting}
+          style={styles.answerInput}
+        />
+        {answerError ? <Text accessibilityRole="alert">{answerError}</Text> : null}
+        <ActionButton
+          label={answerPosting ? 'Posting…' : 'Post answer'}
+          disabled={answerPosting || !answersReady || !answerDraft.trim()}
+          onPress={() => void submitAnswer()}
+        />
+      </View>
+    ) : null}
+
+    <ConfirmDialog visible={!!answerToDelete} title="Delete your answer?" destructive
+      message={manageError || 'This will also remove the answer from anyone’s saved tips.'}
+      confirmLabel="Delete answer" cancelLabel="Keep answer" disabled={savingChange}
+      onCancel={() => { setAnswerToDelete(null); setManageError(''); }} onConfirm={() => void confirmDelete()} />
 
     {similar.length > 0 ? <>
       <SectionLabel>Similar experiences</SectionLabel>
@@ -243,9 +300,6 @@ const styles = StyleSheet.create({
   actionSaved: { backgroundColor: colors.green },
   actionText: { fontSize: 15, fontWeight: '700', color: colors.green, textAlign: 'center' },
   actionTextSaved: { color: colors.surface },
-  notice: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.md,
-    paddingVertical: 4, paddingHorizontal: spacing.md, borderRadius: 12, backgroundColor: colors.green },
-  noticeText: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.surface, paddingVertical: 10 },
   followUp: { gap: spacing.sm, marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
   followUpText: { fontSize: 16, fontWeight: '600', color: colors.ink },
 });

@@ -15,7 +15,7 @@ type NetworkContextValue = NetworkData & {
   respondToRequest: (id: string, decision: RequestDecision, response: string) => Promise<void>;
   addContact: (guideId: string) => Promise<void>;
   removeContact: (guideId: string) => Promise<void>;
-  saveRequest: (request: RequestDraft) => Promise<void>;
+  saveRequest: (request: RequestDraft) => Promise<HelpRequest>;
   dismissRequest: (id: string) => Promise<void>;
   saveCheckIn: (checkIn: CheckInDraft, id?: string) => Promise<CheckIn>;
   cancelCheckIn: (id: string) => Promise<void>;
@@ -190,6 +190,7 @@ export function NetworkProvider({ children, accountId }: { children: ReactNode; 
       commit({ ...current.current,
         contactIds: [...new Set([...current.current.contactIds, saved.guideId])],
         requests: [...current.current.requests.filter(item => item.id !== saved.id), saved] });
+      return saved;
     }),
     dismissRequest: (id) => enqueue(async () => {
       await dismissGuidanceRequest(accountId, id);

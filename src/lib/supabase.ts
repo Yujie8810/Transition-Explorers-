@@ -22,3 +22,20 @@ export const supabase = supabaseConfigurationError ? null : createClient(url!, k
     lock: processLock,
   },
 });
+
+// Recovery uses its own session so opening a reset link does not sign the app in.
+let recoveryClient: ReturnType<typeof createClient> | undefined;
+export function getRecoveryClient() {
+  if (!supabase || !url || !key) throw new Error('Password recovery is unavailable.');
+  recoveryClient ??= createClient(url, key, {
+    auth: {
+      ...(Platform.OS !== 'web' ? { storage: AsyncStorage } : {}),
+      storageKey: `cc-recovery-${new URL(url).hostname}`,
+      flowType: 'pkce',
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      lock: processLock,
+    },
+  });
+  return recoveryClient;
+}

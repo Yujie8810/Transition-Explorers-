@@ -37,6 +37,8 @@ Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.e
 npm run web
 ```
 
+For password recovery, add the app's `/reset-password` URL under **Authentication → URL Configuration → Redirect URLs** in Supabase. For local web, add `http://localhost:8081/reset-password`; use the actual origin and port where you start Expo. Add the corresponding hosted URL and native deep link for environments that use them. Open the emailed link in the same browser or app that requested it so Supabase can verify the recovery session.
+
 For mobile testing with a compatible Expo Go version, run `npm start` and scan the QR code. Local development requires a running development server; the hosted website does not.
 
 ## Technology and checks
@@ -48,7 +50,7 @@ npm run typecheck
 npm test
 ```
 
-The latest local checks passed TypeScript, all 82 automated tests, and the Expo web export.
+The latest local checks passed TypeScript, all 89 automated tests, and the Expo web export.
 
 ## Team
 

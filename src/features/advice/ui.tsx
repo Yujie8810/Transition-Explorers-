@@ -95,10 +95,10 @@ export function ConfirmDialog({ visible, title, message, confirmLabel, cancelLab
   );
 }
 
-/** A status bar pinned to the bottom of the screen, with an optional action such as Undo. */
-export function Snackbar({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) {
+/** A status message with an optional action such as Undo. */
+export function Snackbar({ message, actionLabel, onAction, inline = false }: { message: string; actionLabel?: string; onAction?: () => void; inline?: boolean }) {
   return (
-    <View style={styles.snackbar} accessibilityLiveRegion="polite" aria-live="polite">
+    <View style={[styles.snackbar, !inline && styles.snackbarPosition]} accessibilityLiveRegion="polite" aria-live="polite">
       <Text style={styles.snackbarText}>{message}</Text>
       {actionLabel && onAction ? <TextLink label={actionLabel} onPress={onAction} onDark /> : null}
     </View>
@@ -136,8 +136,8 @@ const styles = StyleSheet.create({
   dialog: { backgroundColor: colors.surface, borderRadius: 20, padding: spacing.lg, gap: spacing.md },
   dialogTitle: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: colors.ink },
   dialogText: { fontSize: 16, lineHeight: 23, color: colors.ink },
-  snackbar: { position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.md,
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.md,
+  snackbarPosition: { position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.md },
+  snackbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.md,
     paddingHorizontal: spacing.md, paddingVertical: 4, borderRadius: 14, backgroundColor: colors.ink },
   snackbarText: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.surface, paddingVertical: 10 },
 });

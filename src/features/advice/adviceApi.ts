@@ -139,6 +139,18 @@ export async function createAnswer(
     if(error) throw error;
 }
 
+export async function updateAnswer(id: string, body: string) {
+    const {error} = await getClient().from('answers')
+        .update({ body }).eq('id', id).select('id').single();
+    if (error) throw error;
+}
+
+export async function deleteAnswer(id: string) {
+    const {error} = await getClient().from('answers')
+        .delete().eq('id', id).select('id').single();
+    if (error) throw error;
+}
+
 export type SavedAnswerRow = {
     answer_id: string;
     created_at: string;

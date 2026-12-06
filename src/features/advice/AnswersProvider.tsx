@@ -6,9 +6,11 @@ import {
   useState,
 } from 'react';
 
+import { AppState } from 'react-native';
+
 import { sampleAnswers, sampleGuides } from '../../data/sampleData';
 import type { Answer, Guide } from '../../types';
-import { createAnswer, fetchAnswerFeed } from './adviceApi';
+import { createAnswer, deleteAnswer, fetchAnswerFeed, updateAnswer } from './adviceApi';
 
 type AnswerRow = {
   id: string;
@@ -30,14 +32,17 @@ type AnswersContextValue = {
   answersFor: (questionId: string) => Answer[];
   findAnswer: (answerId: string) => Answer | undefined;
   findGuide: (authorId: string) => Guide | undefined;
+  editAnswer: (id: string, body: string) => Promise<void>;
+  removeAnswer: (id: string) => Promise<void>;
   postAnswer: (questionId: string, body: string) => Promise<void>;
 };
 
 const AnswersContext = createContext<AnswersContextValue | null>(null);
 
 export function AnswersProvider({
-  children,
+  accountId, children,
 }: {
+  accountId: string;
   children: ReactNode;
 }) {
   const [remoteAnswers, setRemoteAnswers] = useState<Answer[]>([]);
@@ -53,51 +58,74 @@ export function AnswersProvider({
   useEffect(() => {
     let active = true;
 
-    setReady(false);
-    setLoadError('');
+    let loading = false;
+    let hasLoaded = false;
+    let appState = AppState.currentState;
 
-    fetchAnswerFeed()
-      .then(data => {
-        const rows = data as unknown as AnswerRow[];
+    const refresh = () => {
+      if (!active || loading) return;
+      loading = true;
 
-        // Convert database fields into the app's answer type.
-        const answers: Answer[] = rows.map(row => ({
-          id: row.id,
-          adviceId: row.question_id,
-          guideId: row.author_id,
-          body: row.body,
-        }));
+      return fetchAnswerFeed()
+        .then(data => {
+          const rows = data as unknown as AnswerRow[];
 
-        // Keep one author entry per profile.
-        const guides = new Map<string, Guide>();
+          // Convert database fields into the app's answer type.
+          const answers: Answer[] = rows.map(row => ({
+            id: row.id,
+            adviceId: row.question_id,
+            guideId: row.author_id,
+            body: row.body,
+          }));
 
-        for (const row of rows) {
-          guides.set(row.author_id, {
-            id: row.author_id,
-            name: row.author?.full_name?.trim() || 'Community member',
-            role: row.author?.current_role || 'UTD community',
-            expertise: [],
-            ...(row.author?.graduation_year != null
-              ? { gradYear: row.author.graduation_year }
-              : {}),
-          });
-        }
+          // Keep one author entry per profile.
+          const guides = new Map<string, Guide>();
 
-        // Ignore results after logout or an account change.
-        if (active) {
-          setRemoteAnswers(answers);
-          setRemoteGuides([...guides.values()]);
-          setReady(true);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setLoadError('Answers could not be loaded. Please retry.');
-        }
-      });
+          for (const row of rows) {
+            guides.set(row.author_id, {
+              id: row.author_id,
+              name: row.author?.full_name?.trim() || 'Community member',
+              role: row.author?.current_role || 'UTD community',
+              expertise: [],
+              ...(row.author?.graduation_year != null
+                ? { gradYear: row.author.graduation_year }
+                : {}),
+            });
+          }
+
+          // Ignore results after logout or an account change.
+          if (active) {
+            setRemoteAnswers(answers);
+            setRemoteGuides([...guides.values()]);
+            hasLoaded = true;
+            setReady(true);
+            setLoadError('');
+          }
+        })
+        .catch(() => {
+          if (active && !hasLoaded) {
+            setLoadError('Answers could not be loaded. Please retry.');
+          }
+        })
+        .finally(() => {
+          loading = false;
+        });
+    };
+
+    // Polling works with the existing database setup, including without Realtime.
+    void refresh();
+    const timer = setInterval(() => {
+      if (appState === 'active') void refresh();
+    }, 3000);
+    const subscription = AppState.addEventListener('change', nextState => {
+      appState = nextState;
+      if (nextState === 'active') void refresh();
+    });
 
     return () => {
       active = false;
+      clearInterval(timer);
+      subscription.remove();
     };
   }, [attempt]);
 
@@ -119,6 +147,28 @@ export function AnswersProvider({
     reload();
   };
 
+  const requireOwnedAnswer = (id: string) => {
+    if (!remoteAnswers.some(answer => answer.id === id && answer.guideId === accountId)) {
+      throw new Error('You can only manage your own answers.');
+    }
+  };
+
+  const editAnswer = async (id: string, body: string) => {
+    requireOwnedAnswer(id);
+    const clean = body.trim();
+    if (!clean || clean.length > 5000) throw new Error('Write an answer using 1–5000 characters.');
+    await updateAnswer(id, clean);
+    setRemoteAnswers(current => current.map(answer => answer.id === id ? { ...answer, body: clean } : answer));
+    reload();
+  };
+
+  const removeAnswer = async (id: string) => {
+    requireOwnedAnswer(id);
+    await deleteAnswer(id);
+    setRemoteAnswers(current => current.filter(answer => answer.id !== id));
+    reload();
+  };
+
   // Keep the fictional examples while introducing real content.
   const answers = [...remoteAnswers, ...sampleAnswers];
   const guides = [...remoteGuides, ...sampleGuides];
@@ -130,6 +180,8 @@ export function AnswersProvider({
         loadError,
         reload,
         postAnswer,
+        editAnswer,
+        removeAnswer,
         answersFor: questionId =>
           answers.filter(answer => answer.adviceId === questionId),
         findAnswer: answerId =>

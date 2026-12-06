@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { theme } from '../../theme';
+import { useAuth } from '../auth/AuthProvider';
 import { Topic } from '../../types';
 import { AdviceCard } from '../advice/AdviceCard';
 import { PostedQuestion, useAdvice, Visibility, questionRules } from '../advice/AdviceProvider';
@@ -12,8 +13,6 @@ import { ActionButton, AdviceScreen, announce, Chip, ConfirmDialog, SectionLabel
 /**
  * Owner: Mourede.
  * Post a question in three steps: write it, review it, then see a confirmation.
- * The draft lives in this screen's state, so going back from review or switching tabs keeps it.
- * Before anything would throw a draft away, the user is asked first.
  * Opened with ?followUp=<question id>, the new question is linked to that question.
  * Wording: "Post a question" here; "Ask <name> for advice" is the one-to-one request (DP3 issue #5).
  */
@@ -28,15 +27,35 @@ const TITLE_MIN = questionRules.titleMin;
 const TITLE_MAX = questionRules.titleMax;
 const BODY_MAX = questionRules.bodyMax;
 
+type QuestionDraft = { title: string; body: string; topic: Topic | null; visibility: Visibility | null; followUpOf?: string };
+const emptyDraft: QuestionDraft = { title: '', body: '', topic: null, visibility: null };
+
+function restoreDraft(key: string): QuestionDraft {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return emptyDraft;
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(key) ?? 'null') as QuestionDraft | null;
+    if (!value || typeof value.title !== 'string' || typeof value.body !== 'string') return emptyDraft;
+    return {
+      title: value.title.slice(0, TITLE_MAX), body: value.body.slice(0, BODY_MAX),
+      topic: value.topic && TOPICS.includes(value.topic) ? value.topic : null,
+      visibility: VISIBILITY.some(option => option.value === value.visibility) ? value.visibility : null,
+      followUpOf: typeof value.followUpOf === 'string' ? value.followUpOf : undefined,
+    };
+  } catch { return emptyDraft; }
+}
+
 export default function AskScreen() {
   const { posts, findPost, postQuestion } = useAdvice();
+  const { account } = useAuth();
+  const draftKey = `career-commons:ask:${account?.id ?? ''}`;
+  const [initialDraft] = useState(() => restoreDraft(draftKey));
   const params = useLocalSearchParams<{ followUp?: string }>();
   const [step, setStep] = useState<Step>('write');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [topic, setTopic] = useState<Topic | null>(null);
-  const [visibility, setVisibility] = useState<Visibility>('Public');
-  const [followUpOf, setFollowUpOf] = useState<string | undefined>(undefined);
+  const [title, setTitle] = useState(initialDraft.title);
+  const [body, setBody] = useState(initialDraft.body);
+  const [topic, setTopic] = useState<Topic | null>(initialDraft.topic);
+  const [visibility, setVisibility] = useState<Visibility | null>(initialDraft.visibility);
+  const [followUpOf, setFollowUpOf] = useState<string | undefined>(initialDraft.followUpOf);
   const [showErrors, setShowErrors] = useState(false);
   const titleInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [posting, setPosting] = useState(false);
@@ -44,12 +63,15 @@ export default function AskScreen() {
   const [posted, setPosted] = useState<PostedQuestion | null>(null);
   // A follow-up waiting for the user to decide what happens to their unfinished draft.
   const [pendingFollowUp, setPendingFollowUp] = useState<string | null>(null);
-  const hasDraft = step !== 'done' && (title.trim() !== '' || body.trim() !== '');
+  const [discarding, setDiscarding] = useState(false);
+  const hasText = title.trim() !== '' || body.trim() !== '';
+  const hasDraft = step !== 'done' && (hasText || !!topic || !!visibility || !!followUpOf);
+  const requestedParent = params.followUp ? findPost(params.followUp) : undefined;
 
   const startFollowUp = (parentId: string) => {
     const parent = findPost(parentId);
     if (!parent) return;
-    setTitle(''); setBody(''); setShowErrors(false);
+    setTitle(''); setBody(''); setVisibility(null); setShowErrors(false);
     setFollowUpOf(parent.id);
     setTopic(parent.topic);
     setStep('write');
@@ -58,18 +80,18 @@ export default function AskScreen() {
   // Arriving from "Post a follow-up to this question": link it and start on the same topic,
   // but never silently replace a different question the user was still writing.
   useEffect(() => {
-    if (!params.followUp || params.followUp === followUpOf || !findPost(params.followUp)) return;
-    if (hasDraft) { setStep('write'); setPendingFollowUp(params.followUp); }
+    if (!params.followUp || params.followUp === followUpOf || !requestedParent) return;
+    if (hasText) { setStep('write'); setPendingFollowUp(params.followUp); }
     else startFollowUp(params.followUp);
-  }, [params.followUp]);
+  }, [params.followUp, requestedParent?.id]);
 
-  // On web, warn before a reload or closing the tab would lose the draft.
   useEffect(() => {
-    if (Platform.OS !== 'web' || !hasDraft) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [hasDraft]);
+    if (!account || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    try {
+      if (hasDraft) window.sessionStorage.setItem(draftKey, JSON.stringify({ title, body, topic, visibility, followUpOf }));
+      else window.sessionStorage.removeItem(draftKey);
+    } catch { /* The current screen still keeps the draft if storage is unavailable. */ }
+  }, [account, draftKey, hasDraft, title, body, topic, visibility, followUpOf]);
 
   const parent = followUpOf ? findPost(followUpOf) : undefined;
   const pendingParent = pendingFollowUp ? findPost(pendingFollowUp) : undefined;
@@ -77,8 +99,9 @@ export default function AskScreen() {
   const errors = {
     title: title.trim().length < TITLE_MIN ? `Write at least ${TITLE_MIN} characters in the question title. Optional details do not count.` : '',
     topic: topic ? '' : 'Choose the topic that fits best.',
+    visibility: visibility ? '' : 'Choose how your name will appear.',
   };
-  const valid = !errors.title && !errors.topic;
+  const valid = !errors.title && !errors.topic && !errors.visibility;
 
   // Questions others already asked, so the user can read those answers first.
   const similar = title.trim().length >= TITLE_MIN
@@ -93,7 +116,7 @@ export default function AskScreen() {
   const review = () => {
     setShowErrors(true);
     if (!valid) {
-      announce([errors.topic, errors.title].filter(Boolean).join(' '));
+      announce([errors.topic, errors.title, errors.visibility].filter(Boolean).join(' '));
       if (errors.title) titleInput.current?.focus();
       return;
     }
@@ -102,7 +125,7 @@ export default function AskScreen() {
   };
 
   const publish = async () => {
-    if (!topic) return;
+    if (!topic || !visibility) return;
     setPosting(true);
     setPostError('');
     try {
@@ -119,7 +142,7 @@ export default function AskScreen() {
 
   // Clears the form so the Ask tab starts fresh next time.
   const startOver = () => {
-    setTitle(''); setBody(''); setTopic(null); setVisibility('Public'); unlinkFollowUp();
+    setTitle(''); setBody(''); setTopic(null); setVisibility(null); unlinkFollowUp();
     setShowErrors(false); setPostError(''); setPosted(null); setStep('write');
   };
 
@@ -196,12 +219,6 @@ export default function AskScreen() {
       {showErrors && errors.title ? <Text style={styles.error}>{errors.title}</Text> : null}
     </View>
 
-    {similar.length > 0 ? <View style={styles.group}>
-      <SectionLabel>Others asked something similar</SectionLabel>
-      <Text style={styles.hint}>Their answers might already help you.</Text>
-      {similar.map(post => <AdviceCard key={post.id} post={post} />)}
-    </View> : null}
-
     <View style={styles.group}>
       <SectionLabel>Who can see it?</SectionLabel>
       <View accessibilityRole="radiogroup" style={styles.options}>
@@ -226,8 +243,20 @@ export default function AskScreen() {
       <Text style={styles.error}>Before you can review your question:</Text>
       {errors.topic ? <Text style={styles.requirement}>Select a topic above: First job, Interviews, or Work life.</Text> : null}
       {errors.title ? <Text style={styles.requirement}>{errors.title}</Text> : null}
+      {errors.visibility ? <Text style={styles.requirement}>{errors.visibility}</Text> : null}
     </View> : null}
     <ActionButton label="Review question →" onPress={review} />
+    {hasDraft ? <ActionButton variant="secondary" label="Discard draft" onPress={() => setDiscarding(true)} /> : null}
+    {similar.length > 0 ? <View style={styles.group}>
+      <SectionLabel>Others asked something similar</SectionLabel>
+      <Text style={styles.hint}>Their answers might already help you.</Text>
+      {similar.map(post => <AdviceCard key={post.id} post={post} />)}
+    </View> : null}
+
+    <ConfirmDialog visible={discarding} title="Discard this draft?"
+      message="Your unfinished question will be cleared."
+      cancelLabel="Keep writing" confirmLabel="Discard draft"
+      onCancel={() => setDiscarding(false)} onConfirm={() => { setDiscarding(false); startOver(); }} />
 
     <ConfirmDialog visible={!!pendingParent}
       title="Keep your unfinished question?"

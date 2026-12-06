@@ -2,7 +2,7 @@ import { Text, TextInput } from '../../components/Typography';
 import type { CheckIn } from '../../types';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '../../components/Screen';
 import { AppButton } from '../../components/AppButton';
 import { usePeople } from '../people/PeopleProvider';
@@ -18,7 +18,9 @@ export default function NetworkScreen({ section = null }: { section?: CircleSect
   const { guides, loadError: peopleError, reload: reloadPeople, ready: peopleReady } = usePeople();
   const network = useNetwork();
   const { syncError, refresh } = useCircleSync();
+  const { request, checkIn } = useLocalSearchParams<{ request?: string; checkIn?: string }>();
   const [search, setSearch] = useState('');
+  const [cancellation, setCancellation] = useState<{ topic: string; delivered: boolean } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState('');
@@ -40,6 +42,9 @@ export default function NetworkScreen({ section = null }: { section?: CircleSect
   const active = sorted.filter(item => !['declined', 'cancelled'].includes(item.status ?? ''));
   const now = Date.now();
   const upcoming = active.filter((item) => Date.parse(item.startsAt) + item.durationMinutes * 60000 > now);
+  const scheduled = upcoming.filter(item => owned.has(item.id));
+  const highlighted = scheduled.find(item => item.id === checkIn);
+  const visibleSchedule = highlighted ? [highlighted, ...scheduled.filter(item => item.id !== highlighted.id)] : scheduled;
   const past = active.filter((item) => Date.parse(item.startsAt) + item.durationMinutes * 60000 <= now);
   const invitationGroups = [
     { title: 'Upcoming', empty: 'No upcoming invitations awaiting your response.', items: network.incomingCheckIns.filter(item => item.status === 'pending' && Date.parse(item.startsAt) > now) },
@@ -63,7 +68,7 @@ export default function NetworkScreen({ section = null }: { section?: CircleSect
     {!peopleReady && !peopleError ? <Text style={styles.body}>Loading community profiles…</Text> : null}
     {peopleError ? <><Text style={styles.error}>{peopleError}</Text><AppButton label="Retry profiles" onPress={reloadPeople} /></> : null}
     {!section ? <>
-      <Text style={styles.body}>{contacts.length} {contacts.length === 1 ? 'contact' : 'contacts'} · {network.requests.length} {network.requests.length === 1 ? 'request' : 'requests'} · {upcoming.length} upcoming {upcoming.length === 1 ? 'check-in' : 'check-ins'}</Text>
+      <Text style={styles.body}>{contacts.length} {contacts.length === 1 ? 'contact' : 'contacts'} · {network.requests.length} {network.requests.length === 1 ? 'outgoing request' : 'outgoing requests'} · {upcoming.length} upcoming scheduled {upcoming.length === 1 ? 'check-in' : 'check-ins'}</Text>
       <AppButton label="Find people" onPress={() => router.push('/people')} />
     </> : <AppButton variant="secondary" label="Back to Your Circle" onPress={() => router.navigate('/network')} />}
     <AppButton variant="secondary" label="Refresh Circle" onPress={() => void run(refresh)} />
@@ -74,8 +79,31 @@ export default function NetworkScreen({ section = null }: { section?: CircleSect
       {sections.map(item => <AppButton key={item.id} label={`${item.label} (${item.count})`}
         variant="secondary" onPress={() => router.push(item.href)} />)}
     </> : null}
-    {section === 'received' || section === 'sent' ? <RequestsPanel section={section} name={name} busy={busy} run={run} /> : null}
+    {section === 'received' || section === 'sent' ? <RequestsPanel section={section} highlightedId={request} name={name} busy={busy} run={run} /> : null}
     {section === 'check-ins' ? <>
+      <Text style={styles.title}>Your scheduled check-ins</Text>
+      {cancellation ? <Text accessibilityLiveRegion="polite" role="status" style={styles.label}>
+        {cancellation.topic} {cancellation.delivered ? 'was cancelled. The recipient can see the cancellation.' : 'was removed from your personal plans.'}
+      </Text> : null}
+      <Text style={styles.body}>Times shown in {Intl.DateTimeFormat().resolvedOptions().timeZone}.</Text>
+      {!scheduled.length ? <Text style={styles.body}>No check-ins planned yet. Choose a contact to schedule one.</Text> : null}
+      {visibleSchedule.map((item) => <View key={item.id} style={styles.card}>
+        {item.id === checkIn ? <Text style={styles.label}>Selected check-in</Text> : null}
+        <Text style={styles.title}>{item.topic}</Text>
+        <Text style={styles.body}>{person(item)} · {item.durationMinutes} minutes</Text>
+        <Text style={styles.label}>{new Date(item.startsAt).toLocaleString()}</Text>
+        <Text style={styles.label}>{item.delivered ? hasPendingProposal(item) ? 'New time proposal awaiting your response' : item.status === 'pending' ? 'Awaiting acceptance' : 'Accepted' : 'Personal plan'}</Text>
+        <TimeProposalCard meeting={item} owner busy={busy} run={run} />
+        <AppButton label="Reschedule or edit" onPress={() => router.push({ pathname: '/network/check-in', params: { checkInId: item.id } })} />
+        {confirmation === item.id ? <>
+          <Text style={styles.body}>Cancel this check-in?</Text>
+          <AppButton label="Confirm cancellation" variant="danger" disabled={busy} onPress={() => void run(async () => {
+            await network.cancelCheckIn(item.id);
+            setCancellation({ topic: item.topic, delivered: !!item.delivered });
+          })} />
+          <AppButton label="Keep check-in" disabled={busy} onPress={() => setConfirmation('')} />
+        </> : <AppButton label="Cancel check-in" variant="danger" disabled={busy} onPress={() => setConfirmation(item.id)} />}
+      </View>)}
       <Text style={styles.title}>Check-in invitations received</Text>
       {invitationGroups.filter(group => group.items.length || 'empty' in group).map(group => <View key={group.title} style={{ gap: 16 }}>
         <Text accessibilityRole="header" style={styles.label}>{group.title} ({group.items.length})</Text>
@@ -95,27 +123,11 @@ export default function NetworkScreen({ section = null }: { section?: CircleSect
             <AppButton label="Reschedule" variant="secondary" disabled={busy} onPress={() => propose(item)} /> : null}
         </View>)}
       </View>)}
-      {sorted.some(item => ['declined', 'cancelled'].includes(item.status ?? '')) ? <Text style={styles.title}>Declined and cancelled check-ins</Text> : null}
+      {sorted.some(item => ['declined', 'cancelled'].includes(item.status ?? '')) ? <Text style={styles.title}>Sent invitations declined or cancelled</Text> : null}
       {sorted.filter(item => ['declined', 'cancelled'].includes(item.status ?? '')).map(item => <View key={item.id} style={styles.card}>
         <Text style={styles.label}>{item.topic} · {name(item.guideId)}</Text>
         <Text style={styles.body}>{new Date(item.startsAt).toLocaleString()} · {item.status}</Text>
         <TimeProposalCard meeting={item} owner={true} busy={busy} run={run} />
-      </View>)}
-      <Text style={styles.title}>Your scheduled check-ins</Text>
-      <Text style={styles.body}>Times shown in {Intl.DateTimeFormat().resolvedOptions().timeZone}.</Text>
-      {!upcoming.some(item => owned.has(item.id)) ? <Text style={styles.body}>No check-ins planned yet. Choose a contact to schedule one.</Text> : null}
-      {upcoming.filter(item => owned.has(item.id)).map((item) => <View key={item.id} style={styles.card}>
-        <Text style={styles.title}>{item.topic}</Text>
-        <Text style={styles.body}>{person(item)} · {item.durationMinutes} minutes</Text>
-        <Text style={styles.label}>{new Date(item.startsAt).toLocaleString()}</Text>
-        <Text style={styles.label}>{item.delivered ? hasPendingProposal(item) ? 'New time proposal awaiting your response' : item.status === 'pending' ? 'Awaiting acceptance' : 'Accepted' : 'Personal plan'}</Text>
-        <TimeProposalCard meeting={item} owner busy={busy} run={run} />
-        <AppButton label="Reschedule or edit" onPress={() => router.push({ pathname: '/network/check-in', params: { checkInId: item.id } })} />
-        {confirmation === item.id ? <>
-          <Text style={styles.body}>Cancel this check-in?</Text>
-          <AppButton label="Confirm cancellation" variant="danger" disabled={busy} onPress={() => void run(() => network.cancelCheckIn(item.id))} />
-          <AppButton label="Keep check-in" disabled={busy} onPress={() => setConfirmation('')} />
-        </> : <AppButton label="Cancel check-in" variant="danger" disabled={busy} onPress={() => setConfirmation(item.id)} />}
       </View>)}
       {past.length ? <><Text style={styles.title}>Check-in history</Text>
         {[...past].reverse().map((item) => <View key={item.id} style={styles.card}>

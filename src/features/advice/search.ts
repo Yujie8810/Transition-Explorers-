@@ -15,8 +15,8 @@ function keywords(text: string) {
 }
 
 /** True when every word typed in the search box appears somewhere in the post. */
-export function matchesSearch(post: Advice, search: string) {
-  const text = `${post.title} ${post.body} ${post.topic}`.toLowerCase();
+export function matchesSearch(post: Advice, search: string, answerText = '') {
+  const text = `${post.title} ${post.body} ${post.topic} ${answerText}`.toLowerCase();
   return search.toLowerCase().split(/\s+/).filter(Boolean).every(word => text.includes(word));
 }
 

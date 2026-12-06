@@ -68,7 +68,7 @@ function AccountProviders({
       <NetworkProvider accountId={account.id}>
         <AdviceProvider accountId={account.id}>
           {/* Root remounts these providers when the account changes. */}
-          <AnswersProvider>
+          <AnswersProvider accountId={account.id}>
             <SavedAdviceProvider accountId={account.id}>
               {children}
             </SavedAdviceProvider>
@@ -108,8 +108,9 @@ function RootNavigator() {
       <Stack.Screen name="saved" options={{ title: 'Saved' }} />
     </Stack.Protected>
     <Stack.Protected guard={!account}>
-      <Stack.Screen name="login" options={{ title: 'Log in' }} />
+      <Stack.Screen name="login" options={{ title: 'Log in', headerRight: () => null }} />
       <Stack.Screen name="signup" options={{ title: 'Sign up' }} />
     </Stack.Protected>
+    <Stack.Screen name="reset-password" options={{ title: 'Reset password', headerRight: () => null }} />
   </Stack>;
 }

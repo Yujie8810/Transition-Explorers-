@@ -136,7 +136,7 @@ test('choosing Check-in from guidance adds the graduate before opening the time 
   const view = screen('src/features/people/HelpRequestScreen.tsx', { id: 'other-user' }, 'own-user', {
     async addContact(id) { assert.equal(navigation.length, 0); added = id; },
   }, navigation);
-  const checkIn = find(view, node => node.type === 'Pressable' && find(node, child => child.type === 'Text' && child.props.children === 'Check-in').length)[0];
+  const checkIn = find(view, node => node.type === 'AppButton' && node.props.label === 'Schedule a check-in')[0];
   await checkIn.props.onPress();
   assert.equal(added, 'other-user');
   assert.equal(navigation.length, 1);
@@ -152,7 +152,7 @@ test('guidance Check-in reuses an existing contact and stays on the form if addi
       contactIds: existing ? ['other-user'] : [],
       async addContact() { additions++; throw new Error('Could not save contact'); },
     }, navigation);
-    const checkIn = find(view, node => node.type === 'Pressable' && find(node, child => child.type === 'Text' && child.props.children === 'Check-in').length)[0];
+    const checkIn = find(view, node => node.type === 'AppButton' && node.props.label === 'Schedule a check-in')[0];
     await checkIn.props.onPress();
     assert.equal(additions, existing ? 0 : 1);
     assert.equal(navigation.length, existing ? 1 : 0);

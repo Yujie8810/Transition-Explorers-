@@ -5,11 +5,14 @@ import { AppButton } from '../../components/AppButton';
 import { useNetwork } from './NetworkProvider';
 import { styles } from './styles';
 
-export function RequestsPanel({ section, name, busy, run }: {
-  section: 'received' | 'sent'; name: (id: string) => string; busy: boolean; run: (action: () => Promise<void>) => Promise<void>;
+export function RequestsPanel({ section, highlightedId, name, busy, run }: {
+  section: 'received' | 'sent'; highlightedId?: string; name: (id: string) => string; busy: boolean; run: (action: () => Promise<void>) => Promise<void>;
 }) {
   const network = useNetwork();
   const openChat = (id: string) => router.push({ pathname: '/network/chat/[id]', params: { id } });
+  const latest = [...network.requests].reverse();
+  const highlighted = latest.find(request => request.id === highlightedId);
+  const outgoing = highlighted ? [highlighted, ...latest.filter(request => request.id !== highlighted.id)] : latest;
   return <>
     {section === 'received' ? <>
       <Text style={styles.title}>Requests received</Text>
@@ -27,7 +30,8 @@ export function RequestsPanel({ section, name, busy, run }: {
     </> : <>
       <Text style={styles.title}>Your guidance requests</Text>
       {!network.requests.length ? <Text style={styles.body}>Your requests from People will appear here.</Text> : null}
-      {[...network.requests].reverse().map(request => <View key={request.id} style={styles.card}>
+      {outgoing.map(request => <View key={request.id} style={styles.card}>
+        {request.id === highlightedId ? <Text style={styles.label}>Selected request</Text> : null}
         <Text style={styles.label}>{name(request.guideId)} · {request.kind === 'advice' ? 'Guidance' : 'Check-in request'}</Text>
         <Text style={styles.body}>{request.message}</Text>
         <Text style={styles.label}>{request.delivered

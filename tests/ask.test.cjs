@@ -25,7 +25,7 @@ function mount() {
     useEffect() {},
     useState(initial) {
       const index = cursor++;
-      if (!(index in slots)) slots[index] = initial;
+      if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial;
       return [slots[index], value => { slots[index] = value; }];
     },
     useRef(initial) {
@@ -38,6 +38,7 @@ function mount() {
   const imports = { react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
   const { questionRules } = load('src/features/advice/AdviceProvider.tsx', {
     ...imports,
+    'react-native': {},
     './adviceApi': {},
     '../../data/sampleData': {},
   });
@@ -49,6 +50,7 @@ function mount() {
       StyleSheet: { create: value => value }, Text: 'Text', TextInput: 'TextInput', View: 'View' },
     '../../theme': { theme: { colors: {}, spacing: {} } },
     '../advice/AdviceCard': {},
+    '../auth/AuthProvider': { useAuth: () => ({ account: { id: 'student' } }) },
     '../advice/AdviceProvider': { questionRules, useAdvice: () => ({ posts: [], findPost() {},
       async postQuestion(draft) { published = draft; return { ...draft, id: 'posted' }; } }) },
     '../advice/search': { findSimilar: () => [] },
@@ -69,7 +71,11 @@ function mount() {
     render();
   };
   render();
-  return { change, press, find, published: () => published };
+  const chooseVisibility = () => {
+    find(node => node.props?.accessibilityLabel?.startsWith('Everyone, anonymously')).props.onPress();
+    render();
+  };
+  return { change, press, find, chooseVisibility, published: () => published };
 }
 
 test('a short title can be corrected to exactly 10 characters, reviewed, and published', async () => {
@@ -79,7 +85,9 @@ test('a short title can be corrected to exactly 10 characters, reviewed, and pub
   await app.press('Review question →');
   assert.ok(app.find(node => node.props?.children === 'Before you can review your question:'));
   app.change('Your question', 'First job?');
-  assert.equal(app.find(node => node.props?.children === 'Before you can review your question:'), undefined);
+  await app.press('Review question →');
+  assert.ok(app.find(node => node.props?.children === 'Choose how your name will appear.'));
+  app.chooseVisibility();
   await app.press('Review question →');
   assert.ok(app.find(node => node.props?.title === 'Look good?'));
   await app.press('Publish question');
@@ -95,6 +103,9 @@ test('correcting the title keeps a visible topic reminder until a topic is selec
   await app.press('Review question →');
   assert.ok(app.find(node => node.props?.children === 'Select a topic above: First job, Interviews, or Work life.'));
   await app.press('Work life');
+  await app.press('Review question →');
+  assert.ok(app.find(node => node.props?.children === 'Choose how your name will appear.'));
+  app.chooseVisibility();
   await app.press('Review question →');
   assert.ok(app.find(node => node.props?.title === 'Look good?'));
 });
