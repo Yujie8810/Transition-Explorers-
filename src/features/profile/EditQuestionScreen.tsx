@@ -5,8 +5,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '../../components/Screen';
 import { AppButton } from '../../components/AppButton';
 import { theme } from '../../theme';
-import { Topic } from '../../types';
 import { useAdvice, PostedQuestion, Visibility, questionRules } from '../advice/AdviceProvider';
+import { getTopicLabel, selectTopic, TopicPicker } from '../advice/TopicPicker';
 import { Chip, ConfirmDialog } from '../advice/ui';
 
 export default function EditQuestionScreen() {
@@ -28,12 +28,13 @@ function QuestionForm({ question }: { question: PostedQuestion }) {
   const { updateQuestion } = useAdvice();
   const [title, setTitle] = useState(question.title);
   const [body, setBody] = useState(question.body);
-  const [topic, setTopic] = useState<Topic>(question.topic);
+  const [topicSelection, setTopicSelection] = useState(() => selectTopic(question.topic));
   const [visibility, setVisibility] = useState<Visibility>(question.visibility);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [discard, setDiscard] = useState(false);
+  const topic = getTopicLabel(topicSelection);
   const dirty = title !== question.title || body !== question.body || topic !== question.topic || visibility !== question.visibility;
   const back = () => router.dismissTo('/my-questions');
   const save = async () => {
@@ -61,10 +62,7 @@ function QuestionForm({ question }: { question: PostedQuestion }) {
       style={[styles.input, styles.details]} maxLength={questionRules.bodyMax} multiline
       textAlignVertical="top" editable={!saving} />
     <Text style={styles.label}>Topic</Text>
-    <View style={styles.choices} accessibilityRole="radiogroup">
-      {(['First job', 'Interviews', 'Work life'] as const).map(value =>
-        <Chip key={value} label={value} selected={topic === value} onPress={() => { if (!saving) setTopic(value); }} />)}
-    </View>
+    <TopicPicker value={topicSelection} onChange={setTopicSelection} disabled={saving} />
     <Text style={styles.label}>Who can see it?</Text>
     <View style={styles.choices} accessibilityRole="radiogroup">
       {(['Public', 'Anonymous'] as const).map(value =>

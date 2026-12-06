@@ -64,6 +64,7 @@ export default function AdviceDetailScreen() {
   }
 
   const answers = answersFor(post.id);
+  const hasAnswers = answers.length > 0;
   const details = post.body.trim() !== post.title.trim() ? post.body.trim() : '';
   const similar = findSimilar(`${post.title} ${post.body}`, post.topic, posts, { excludeId: post.id });
   const posted = isPostedQuestion(post) ? post : null;
@@ -147,6 +148,29 @@ export default function AdviceDetailScreen() {
     } finally { setSavingChange(false); }
   };
 
+  const answerComposer = posted ? (
+    <View key="answer-composer" style={styles.answer}>
+      <Text style={styles.questionLabel}>SHARE YOUR EXPERIENCE</Text>
+      <TextInput
+        accessibilityLabel="Your answer"
+        placeholder="What advice would you give?"
+        placeholderTextColor={colors.muted}
+        value={answerDraft}
+        onChangeText={setAnswerDraft}
+        multiline
+        maxLength={5000}
+        editable={!answerPosting}
+        style={styles.answerInput}
+      />
+      {answerError ? <Text accessibilityRole="alert">{answerError}</Text> : null}
+      <ActionButton
+        label={answerPosting ? 'Posting…' : 'Post answer'}
+        disabled={answerPosting || !answersReady || !answerDraft.trim()}
+        onPress={() => void submitAnswer()}
+      />
+    </View>
+  ) : null;
+
   return <AdviceScreen eyebrow={post.topic.toUpperCase()} title={post.title}
     subtitle={`${answers.length} ${answers.length === 1 ? 'answer' : 'answers'}`}>
     {details || posted ? <View style={styles.question}>
@@ -159,6 +183,8 @@ export default function AdviceDetailScreen() {
       {parent ? <TextLink label={`Follow-up to: ${parent.title} ›`} accessibilityLabel={`Open the original question, ${parent.title}`}
         onPress={() => router.push(`/advice/${parent.id}`)} /> : null}
     </View> : null}
+
+    {!hasAnswers ? answerComposer : null}
 
     {!answersReady ? (
       <View>
@@ -181,7 +207,7 @@ export default function AdviceDetailScreen() {
 
     <SectionLabel>Answers</SectionLabel>
     {answerNotice ? <Text accessibilityLiveRegion="polite">{answerNotice}</Text> : null}
-    {!answersReady ? null : answers.length === 0 ? (
+    {!answersReady ? null : !hasAnswers ? (
       <Text style={styles.empty}>No answers yet.</Text>
     ) : answers.map(answer => {
       const guide = findGuide(answer.guideId);
@@ -236,29 +262,7 @@ export default function AdviceDetailScreen() {
       );
     })}
 
-    {/* Only database questions can receive real answers. */}
-    {posted ? (
-      <View style={styles.answer}>
-        <Text style={styles.questionLabel}>SHARE YOUR EXPERIENCE</Text>
-        <TextInput
-          accessibilityLabel="Your answer"
-          placeholder="What advice would you give?"
-          placeholderTextColor={colors.muted}
-          value={answerDraft}
-          onChangeText={setAnswerDraft}
-          multiline
-          maxLength={5000}
-          editable={!answerPosting}
-          style={styles.answerInput}
-        />
-        {answerError ? <Text accessibilityRole="alert">{answerError}</Text> : null}
-        <ActionButton
-          label={answerPosting ? 'Posting…' : 'Post answer'}
-          disabled={answerPosting || !answersReady || !answerDraft.trim()}
-          onPress={() => void submitAnswer()}
-        />
-      </View>
-    ) : null}
+    {hasAnswers ? answerComposer : null}
 
     <ConfirmDialog visible={!!answerToDelete} title="Delete your answer?" destructive
       message={manageError || 'This will also remove the answer from anyone’s saved tips.'}

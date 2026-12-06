@@ -44,8 +44,11 @@ Listing in People and Graduate affiliation are self-reported, not verified membe
 | 6 | [people_directory.sql](../supabase/migrations/people_directory.sql) | Opt-in real People listings and real guide IDs |
 | 7 | [request_delivery.sql](../supabase/migrations/request_delivery.sql) | Private chat, inbox, shared invitations, calendar bookings |
 | 8 | [check_in_time_proposals.sql](../supabase/migrations/check_in_time_proposals.sql) | Recipient proposals and sender decisions |
+| 9 | [custom_question_topics.sql](../supabase/migrations/custom_question_topics.sql) | Custom topics on community questions |
 
 These are manual, ordered, one-time scripts, not idempotent setup. Saving a file does not execute it. This workflow does not use `supabase db push`.
+
+For an existing project, apply `custom_question_topics.sql` once before releasing the Custom topic tile.
 
 4. Keep RLS enabled. Profiles are readable by signed-in users with owner-only profile writes; saves/contacts are private; delivered requests, messages, invitations, and proposals are readable by their participants. Guarded RPCs enforce who may send, decide, edit, or cancel. Run the [permissions checks](database-permissions.md) as ordinary authenticated roles rather than relying on dashboard admin reads.
 5. Enable email/password authentication. If confirmation is enabled, configure delivery/Site URL, confirm the account, then return to password login. Live confirmation/delivery behavior for the team's configuration still needs a recorded result.

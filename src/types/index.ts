@@ -2,7 +2,8 @@
 // need to implment: module owners, agree on additional fields for answers,
 // saved items, users, connections, and progress before wiring shared state.
 // IDs link records across modules; startsAt should use an ISO date/time string.
-export type Topic = 'First job' | 'Interviews' | 'Work life';
+export type PresetTopic = 'First job' | 'Interviews' | 'Work life';
+export type Topic = string;
 export type Advice = { id: string; title: string; topic: Topic; body: string; authorId: string };
 export type Answer = { id: string; adviceId: string; guideId: string; body: string };
 export type Guide = { id: string; name: string; role: string; expertise: string[]; gradYear?: number; yearsExperience?: number; bio?: string; listed?: boolean };

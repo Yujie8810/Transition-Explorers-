@@ -39,6 +39,7 @@ export const questionRules = {
   titleMin: 10,
   titleMax: 150,
   bodyMax: 1000,
+  topicMax: 60,
 };
 
 type AdviceContextValue = {
@@ -91,6 +92,7 @@ function mapQuestion(row: QuestionRow): PostedQuestion {
 function cleanDraft(draft: QuestionDraft): QuestionDraft {
   const title = draft.title.trim();
   const body = draft.body.trim();
+  const topic = draft.topic.trim();
 
   if (
     title.length < questionRules.titleMin ||
@@ -103,10 +105,8 @@ function cleanDraft(draft: QuestionDraft): QuestionDraft {
     throw new Error('Keep question details within 1000 characters.');
   }
 
-  if (
-    !['First job', 'Interviews', 'Work life'].includes(draft.topic)
-  ) {
-    throw new Error('Select a topic.');
+  if (!topic || topic.length > questionRules.topicMax) {
+    throw new Error(`Choose a topic or enter one within ${questionRules.topicMax} characters.`);
   }
 
   if (!['Public', 'Anonymous'].includes(draft.visibility)) {
@@ -125,7 +125,7 @@ function cleanDraft(draft: QuestionDraft): QuestionDraft {
     );
   }
 
-  return { ...draft, title, body };
+  return { ...draft, title, body, topic };
 }
 
 export function AdviceProvider({

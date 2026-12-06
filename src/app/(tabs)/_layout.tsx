@@ -5,7 +5,7 @@ import { Pressable, Text as SymbolText, View } from 'react-native';
 import { FontsReadyContext, fonts } from '../../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../../theme';
-import { HomeButton } from '../../components/HomeButton';
+import { InboxButton } from '../../components/InboxButton';
 
 // These route names match the files in src/app/(tabs).
 // Tabs automatically highlight the active destination.
@@ -52,7 +52,7 @@ export default function TabLayout() {
         paddingTop: 6,
         paddingBottom: 6 + insets.bottom,
       },
-      headerRight: () => route.name === 'index' ? null : <HomeButton />,
+      headerRight: () => <InboxButton />,
     })}>
       <Tabs.Screen name="index" options={{ title: 'Explore' }} />
       <Tabs.Screen name="ask" options={{ title: 'Ask' }} />

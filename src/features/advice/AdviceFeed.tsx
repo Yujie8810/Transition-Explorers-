@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { theme } from '../../theme';
-import { Topic } from '../../types';
+import { PresetTopic } from '../../types';
 import { AdviceCard } from './AdviceCard';
 import { useAnswers } from './AnswersProvider';
 import { useAdvice } from './AdviceProvider';
@@ -17,7 +17,7 @@ import { ActionButton, Chip, SectionLabel } from './ui';
  * Explore (home) screen without editing the same file.
  */
 
-type Filter = 'All' | Topic;
+type Filter = 'All' | PresetTopic;
 const FILTERS: Filter[] = ['All', 'First job', 'Interviews', 'Work life'];
 
 export function AdviceFeed() {

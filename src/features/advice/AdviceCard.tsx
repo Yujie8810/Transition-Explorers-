@@ -2,16 +2,16 @@ import { Text } from '../../components/Typography';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { theme } from '../../theme';
-import { Advice, Guide, Topic } from '../../types';
+import { Advice, Guide } from '../../types';
 import { isPostedQuestion } from './AdviceProvider';
 import { questionAuthorLabel } from './questionAuthor';
 import { gradLabel, initials, nameLine, roleLine } from './answers';
 import { useAnswers } from './AnswersProvider';
 
 // The thin colored bar beside each card's label, one color per topic (decoration only).
-const TOPIC_ACCENT: Record<Topic, string> = {
-  'First job': theme.colors.lime, Interviews: theme.colors.orange, 'Work life': theme.colors.green,
-};
+const TOPIC_ACCENT = new Map([
+  ['First job', theme.colors.lime], ['Interviews', theme.colors.orange], ['Work life', theme.colors.green],
+]);
 
 /** A tappable question preview that opens the advice detail screen. Used by the feed and similar lists. */
 export function AdviceCard({ post }: { post: Advice }) {
@@ -24,7 +24,7 @@ export function AdviceCard({ post }: { post: Advice }) {
       accessibilityLabel={`Open ${post.title}. ${post.topic}, ${count} ${count === 1 ? 'answer' : 'answers'}${authorLabel ? `. ${authorLabel}` : ''}`}
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }]}>
       <View style={styles.row}>
-        <View style={[styles.accent, { backgroundColor: TOPIC_ACCENT[post.topic] }]} />
+        <View style={[styles.accent, { backgroundColor: TOPIC_ACCENT.get(post.topic) ?? theme.colors.green }]} />
         <Text style={styles.label}>{post.topic.toUpperCase()} · {count} {count === 1 ? 'ANSWER' : 'ANSWERS'}</Text>
       </View>
       <Text style={styles.title}>{post.title}</Text>

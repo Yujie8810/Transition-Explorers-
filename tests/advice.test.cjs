@@ -139,6 +139,21 @@ test('failed reads support retry and failed writes never show a published questi
   app.unmount();
 });
 
+test('custom topics are validated and survive saving, editing, and feed reloads', async () => {
+  const server = backend(), app = mount(adapter(server));
+  await app.ready();
+  for (const topic of [' \t ', 'x'.repeat(61)]) {
+    await assert.rejects(app.render().postQuestion({ ...draft, topic }), /within 60 characters/);
+  }
+  assert.equal(server.rows.length, 0);
+  await app.render().postQuestion({ ...draft, topic: ' Salary negotiation ' });
+  assert.equal(server.rows[0].topic, 'Salary negotiation');
+  assert.equal((await app.ready()).findPost(rowId).topic, 'Salary negotiation');
+  await app.render().updateQuestion(rowId, { ...draft, topic: 'Remote work' });
+  assert.equal((await app.ready()).findPost(rowId).topic, 'Remote work');
+  app.unmount();
+});
+
 test('other users and seeded questions cannot be edited through the provider', async () => {
   const server = backend(); server.rows = [{ id: rowId, ...draft, owner: 'account-b', created_at: '2026-11-10T12:00:00Z' }];
   const app = mount(adapter(server)); await app.ready();

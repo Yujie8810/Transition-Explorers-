@@ -3,6 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
+function load(file, imports) {
+  const module = { exports: {} };
+  const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  vm.runInNewContext(source, { exports: module.exports, require(name) {
+    if (name in imports) return imports[name]; throw new Error(`Unexpected import: ${name}`);
+  }});
+  return module.exports;
+}
 function screen(file, params, accountId, overrides = {}, navigation = []) {
   const jsx = (type, props) => ({ type, props });
   const guides = [{ id: 'own-user', name: 'Me', role: 'Engineer', expertise: [], listed: true },
@@ -24,16 +34,11 @@ function screen(file, params, accountId, overrides = {}, navigation = []) {
     './RequestsPanel': { RequestsPanel: 'RequestsPanel' },
     './TimeProposalCard': { TimeProposalCard: 'TimeProposalCard' },
     './useCircleSync': { useCircleSync: () => ({ syncError: '', refresh() {} }) },
+    './circleActivity': load('src/features/network/circleActivity.ts', {}),
     './styles': { styles: {} },
   };
-  const module = { exports: {} };
-  const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  vm.runInNewContext(source, { exports: module.exports, require(name) {
-    if (name in imports) return imports[name]; throw new Error(`Unexpected import: ${name}`);
-  }});
-  return module.exports.default ? module.exports.default(params) : module.exports.TimeProposalCard(params);
+  const component = load(file, imports);
+  return (component.default ?? component.TimeProposalCard)(params);
 }
 function find(node, predicate, found = []) {
   if (Array.isArray(node)) node.forEach(child => find(child, predicate, found));
@@ -94,6 +99,47 @@ test('Circle buttons navigate to dedicated pages without showing section content
     assert.equal(navigation.at(-1), route);
     assert.ok(fs.existsSync(`src/app${route}.tsx`));
   }
+});
+
+test('Inbox opens only the three Circle activity pages with their current counts', () => {
+  const navigation = [];
+  const view = screen('src/features/network/InboxScreen.tsx', {}, 'own-user', {
+    contactIds: ['other-user'], inbox: [{}], requests: [{}, {}], checkIns: [{}], incomingCheckIns: [{}, {}],
+  }, navigation);
+  const entries = find(view, node => node.type === 'AppButton');
+  assert.deepEqual(entries.map(node => node.props.label), [
+    'Requests received (1)', 'Your guidance requests (2)', 'Check-ins (3)',
+  ]);
+  entries.forEach(node => node.props.onPress());
+  assert.deepEqual(navigation, ['/network/requests-received', '/network/guidance-requests', '/network/check-ins']);
+});
+
+test('all four main tabs provide a header button that opens Inbox', () => {
+  const navigation = [];
+  const jsx = (type, props) => ({ type, props });
+  const typography = { Text: 'Text', fonts: {} };
+  const imports = {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Pressable: 'Pressable', View: 'View', StyleSheet: { create: styles => styles } },
+    'expo-router': { Tabs: { Screen: 'TabScreen' }, router: { navigate: path => navigation.push(path) } },
+  };
+  const button = load('src/components/InboxButton.tsx', { ...imports, './Typography': typography, '../theme': { theme: { colors: {} } } });
+  const TabLayout = load('src/app/(tabs)/_layout.tsx', {
+    ...imports, '../../components/Typography': typography, '../../components/InboxButton': button,
+    '../../theme': { theme: { colors: {} } }, react: { useContext: () => false },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+  }).default;
+  const tabs = TabLayout();
+  const routes = find(tabs, node => node.type === 'TabScreen').map(node => node.props.name);
+  assert.deepEqual(routes, ['index', 'ask', 'people', 'profile']);
+  for (const name of routes) {
+    const header = tabs.props.screenOptions({ route: { name } }).headerRight();
+    assert.equal(header.type, button.InboxButton);
+    const action = header.type();
+    assert.equal(action.props.accessibilityLabel, 'Open Inbox');
+    action.props.onPress();
+  }
+  assert.deepEqual(navigation, routes.map(() => '/inbox'));
 });
 
 test('Circle section pages show their own content and provide a return to Circle', () => {

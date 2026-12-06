@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '../../components/Screen';
 import { AppButton } from '../../components/AppButton';
 import { usePeople } from '../people/PeopleProvider';
+import { circleActivitySections } from './circleActivity';
 import { useNetwork } from './NetworkProvider';
 import { TimeProposalCard } from './TimeProposalCard';
 import { RequestsPanel } from './RequestsPanel';
@@ -54,9 +55,7 @@ export default function NetworkScreen({ section = null }: { section?: CircleSect
     { title: 'Cancelled', items: network.incomingCheckIns.filter(item => item.status === 'cancelled') },
   ];
   const sections = [
-    { id: 'received', href: '/network/requests-received', label: 'Requests received', count: network.inbox.length },
-    { id: 'sent', href: '/network/guidance-requests', label: 'Your guidance requests', count: network.requests.length },
-    { id: 'check-ins', href: '/network/check-ins', label: 'Check-ins', count: network.checkIns.length + network.incomingCheckIns.length },
+    ...circleActivitySections(network),
     { id: 'contacts', href: '/network/contacts', label: 'Contacts', count: contacts.length },
   ] as const;
   const title = sections.find(item => item.id === section)?.label ?? 'Your Circle';

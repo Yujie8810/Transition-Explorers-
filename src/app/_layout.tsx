@@ -92,6 +92,7 @@ function RootNavigator() {
     }}>
     <Stack.Protected guard={!!account}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="inbox" options={{ title: 'Inbox' }} />
       <Stack.Screen name="advice/[id]" options={{ title: 'Advice' }} />
       <Stack.Screen name="people/[id]" options={{ title: 'Graduate profile' }} />
       <Stack.Screen name="people/request" options={{ title: 'Request guidance' }} />

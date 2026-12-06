@@ -4,11 +4,11 @@ import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { theme } from '../../theme';
 import { useAuth } from '../auth/AuthProvider';
-import { Topic } from '../../types';
 import { AdviceCard } from '../advice/AdviceCard';
 import { PostedQuestion, useAdvice, Visibility, questionRules } from '../advice/AdviceProvider';
 import { findSimilar } from '../advice/search';
-import { ActionButton, AdviceScreen, announce, Chip, ConfirmDialog, SectionLabel, TextLink } from '../advice/ui';
+import { getTopicLabel, selectTopic, TopicPicker, type TopicSelection } from '../advice/TopicPicker';
+import { ActionButton, AdviceScreen, announce, ConfirmDialog, SectionLabel, TextLink } from '../advice/ui';
 
 /**
  * Owner: Mourede.
@@ -18,7 +18,6 @@ import { ActionButton, AdviceScreen, announce, Chip, ConfirmDialog, SectionLabel
  */
 
 type Step = 'write' | 'review' | 'done';
-const TOPICS: Topic[] = ['First job', 'Interviews', 'Work life'];
 const VISIBILITY: { value: Visibility; label: string; hint: string }[] = [
   { value: 'Public', label: 'Everyone, with my name', hint: 'Graduates and students see who asked.' },
   { value: 'Anonymous', label: 'Everyone, anonymously', hint: 'Others see “Anonymous” instead of your name.' },
@@ -27,17 +26,26 @@ const TITLE_MIN = questionRules.titleMin;
 const TITLE_MAX = questionRules.titleMax;
 const BODY_MAX = questionRules.bodyMax;
 
-type QuestionDraft = { title: string; body: string; topic: Topic | null; visibility: Visibility | null; followUpOf?: string };
-const emptyDraft: QuestionDraft = { title: '', body: '', topic: null, visibility: null };
+type QuestionDraft = { title: string; body: string; topicSelection: TopicSelection; visibility: Visibility | null; followUpOf?: string };
+const emptyDraft: QuestionDraft = { title: '', body: '', topicSelection: null, visibility: null };
 
 function restoreDraft(key: string): QuestionDraft {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return emptyDraft;
   try {
-    const value = JSON.parse(window.sessionStorage.getItem(key) ?? 'null') as QuestionDraft | null;
+    const value = JSON.parse(window.sessionStorage.getItem(key) ?? 'null') as (QuestionDraft & { topic?: string }) | null;
     if (!value || typeof value.title !== 'string' || typeof value.body !== 'string') return emptyDraft;
+    const selection = value.topicSelection;
+    let topicSelection: TopicSelection = null;
+    if (selection && typeof selection === 'object' && typeof selection.custom === 'string') {
+      topicSelection = { custom: selection.custom.slice(0, questionRules.topicMax) };
+    } else if (typeof selection === 'string') {
+      topicSelection = selectTopic(selection);
+    } else if (typeof value.topic === 'string') {
+      topicSelection = selectTopic(value.topic);
+    }
     return {
       title: value.title.slice(0, TITLE_MAX), body: value.body.slice(0, BODY_MAX),
-      topic: value.topic && TOPICS.includes(value.topic) ? value.topic : null,
+      topicSelection,
       visibility: VISIBILITY.some(option => option.value === value.visibility) ? value.visibility : null,
       followUpOf: typeof value.followUpOf === 'string' ? value.followUpOf : undefined,
     };
@@ -53,7 +61,7 @@ export default function AskScreen() {
   const [step, setStep] = useState<Step>('write');
   const [title, setTitle] = useState(initialDraft.title);
   const [body, setBody] = useState(initialDraft.body);
-  const [topic, setTopic] = useState<Topic | null>(initialDraft.topic);
+  const [topicSelection, setTopicSelection] = useState(initialDraft.topicSelection);
   const [visibility, setVisibility] = useState<Visibility | null>(initialDraft.visibility);
   const [followUpOf, setFollowUpOf] = useState<string | undefined>(initialDraft.followUpOf);
   const [showErrors, setShowErrors] = useState(false);
@@ -64,8 +72,9 @@ export default function AskScreen() {
   // A follow-up waiting for the user to decide what happens to their unfinished draft.
   const [pendingFollowUp, setPendingFollowUp] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
-  const hasText = title.trim() !== '' || body.trim() !== '';
-  const hasDraft = step !== 'done' && (hasText || !!topic || !!visibility || !!followUpOf);
+  const topic = getTopicLabel(topicSelection);
+  const draftText = title.trim() || body.trim() || (topicSelection && typeof topicSelection === 'object' ? topic : '');
+  const hasDraft = step !== 'done' && (!!draftText || !!topicSelection || !!visibility || !!followUpOf);
   const requestedParent = params.followUp ? findPost(params.followUp) : undefined;
 
   const startFollowUp = (parentId: string) => {
@@ -73,7 +82,7 @@ export default function AskScreen() {
     if (!parent) return;
     setTitle(''); setBody(''); setVisibility(null); setShowErrors(false);
     setFollowUpOf(parent.id);
-    setTopic(parent.topic);
+    setTopicSelection(selectTopic(parent.topic));
     setStep('write');
   };
 
@@ -81,31 +90,31 @@ export default function AskScreen() {
   // but never silently replace a different question the user was still writing.
   useEffect(() => {
     if (!params.followUp || params.followUp === followUpOf || !requestedParent) return;
-    if (hasText) { setStep('write'); setPendingFollowUp(params.followUp); }
+    if (draftText) { setStep('write'); setPendingFollowUp(params.followUp); }
     else startFollowUp(params.followUp);
   }, [params.followUp, requestedParent?.id]);
 
   useEffect(() => {
     if (!account || Platform.OS !== 'web' || typeof window === 'undefined') return;
     try {
-      if (hasDraft) window.sessionStorage.setItem(draftKey, JSON.stringify({ title, body, topic, visibility, followUpOf }));
+      if (hasDraft) window.sessionStorage.setItem(draftKey, JSON.stringify({ title, body, topicSelection, visibility, followUpOf }));
       else window.sessionStorage.removeItem(draftKey);
     } catch { /* The current screen still keeps the draft if storage is unavailable. */ }
-  }, [account, draftKey, hasDraft, title, body, topic, visibility, followUpOf]);
+  }, [account, draftKey, hasDraft, title, body, topicSelection, visibility, followUpOf]);
 
   const parent = followUpOf ? findPost(followUpOf) : undefined;
   const pendingParent = pendingFollowUp ? findPost(pendingFollowUp) : undefined;
 
   const errors = {
     title: title.trim().length < TITLE_MIN ? `Write at least ${TITLE_MIN} characters in the question title. Optional details do not count.` : '',
-    topic: topic ? '' : 'Choose the topic that fits best.',
+    topic: !topicSelection ? 'Choose a preset or select Custom topic.' : !topic ? 'Enter your custom topic.' : '',
     visibility: visibility ? '' : 'Choose how your name will appear.',
   };
   const valid = !errors.title && !errors.topic && !errors.visibility;
 
   // Questions others already asked, so the user can read those answers first.
   const similar = title.trim().length >= TITLE_MIN
-    ? findSimilar(`${title} ${body}`, topic ?? undefined, posts, { needSharedWord: true, excludeId: followUpOf })
+    ? findSimilar(`${title} ${body}`, topic || undefined, posts, { needSharedWord: true, excludeId: followUpOf })
     : [];
 
   const unlinkFollowUp = () => {
@@ -121,6 +130,7 @@ export default function AskScreen() {
       return;
     }
     Keyboard.dismiss();
+    setPostError('');
     setStep('review');
   };
 
@@ -132,9 +142,16 @@ export default function AskScreen() {
       setPosted(await postQuestion({ title, body, topic, visibility, followUpOf }));
       setStep('done');
       announce('Question posted.');
-    } catch {
-      setPostError('Your question could not be posted. Your draft is still here. Please try again.');
-      announce('Your question could not be posted. Please try again.');
+    } catch (error) {
+      const topicRejected = typeof error === 'object' && error !== null
+        && 'code' in error && error.code === '23514'
+        && 'message' in error && typeof error.message === 'string'
+        && error.message.includes('"questions_topic_check"');
+      const message = topicRejected
+        ? 'The database rejected your topic. Your draft is still here. You can choose a preset topic and publish now.'
+        : 'Your question could not be posted. Your draft is still here. Please try again.';
+      setPostError(message);
+      announce(message);
     } finally {
       setPosting(false);
     }
@@ -142,7 +159,7 @@ export default function AskScreen() {
 
   // Clears the form so the Ask tab starts fresh next time.
   const startOver = () => {
-    setTitle(''); setBody(''); setTopic(null); setVisibility(null); unlinkFollowUp();
+    setTitle(''); setBody(''); setTopicSelection(null); setVisibility(null); unlinkFollowUp();
     setShowErrors(false); setPostError(''); setPosted(null); setStep('write');
   };
 
@@ -169,7 +186,7 @@ export default function AskScreen() {
     return <AdviceScreen hero eyebrow="POST A QUESTION · REVIEW" title="Look good?"
       subtitle="This is how your question will appear to others.">
       <View style={styles.summary}>
-        <Text style={styles.summaryLabel}>{topic?.toUpperCase()}</Text>
+        <Text style={styles.summaryLabel}>{topic.toUpperCase()}</Text>
         <Text style={styles.summaryTitle}>{title.trim()}</Text>
         {body.trim() ? <Text style={styles.summaryBody}>{body.trim()}</Text> : null}
         <View style={styles.divider} />
@@ -195,9 +212,7 @@ export default function AskScreen() {
 
     <View style={styles.group}>
       <SectionLabel>Topic</SectionLabel>
-      <View style={styles.chips} accessibilityRole="radiogroup">
-        {TOPICS.map(t => <Chip key={t} label={t} selected={t === topic} onPress={() => setTopic(t)} />)}
-      </View>
+      <TopicPicker value={topicSelection} onChange={setTopicSelection} />
       {showErrors && errors.topic ? <Text style={styles.error}>{errors.topic}</Text> : null}
     </View>
 
@@ -241,7 +256,7 @@ export default function AskScreen() {
 
     {showErrors && !valid ? <View accessibilityLiveRegion="polite" aria-live="polite" style={styles.group}>
       <Text style={styles.error}>Before you can review your question:</Text>
-      {errors.topic ? <Text style={styles.requirement}>Select a topic above: First job, Interviews, or Work life.</Text> : null}
+      {errors.topic ? <Text style={styles.requirement}>{errors.topic}</Text> : null}
       {errors.title ? <Text style={styles.requirement}>{errors.title}</Text> : null}
       {errors.visibility ? <Text style={styles.requirement}>{errors.visibility}</Text> : null}
     </View> : null}
@@ -260,7 +275,7 @@ export default function AskScreen() {
 
     <ConfirmDialog visible={!!pendingParent}
       title="Keep your unfinished question?"
-      message={`You were writing “${title.trim() || body.trim()}”. Starting a follow-up to “${pendingParent?.title}” will clear it.`}
+      message={`You were writing “${draftText}”. Starting a follow-up to “${pendingParent?.title}” will clear it.`}
       cancelLabel="Keep my draft"
       confirmLabel="Discard and start follow-up"
       onCancel={() => { setPendingFollowUp(null); router.setParams({ followUp: undefined }); }}
@@ -272,7 +287,6 @@ const { colors, spacing } = theme;
 
 const styles = StyleSheet.create({
   group: { gap: spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   box: { borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.md, paddingVertical: 12 },
   titleInput: { minHeight: 56, fontSize: 19, lineHeight: 26, fontWeight: '700', color: colors.ink, paddingVertical: 4 },

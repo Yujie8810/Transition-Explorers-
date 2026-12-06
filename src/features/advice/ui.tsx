@@ -67,9 +67,9 @@ export function TextLink({ label, onPress, accessibilityLabel, onDark = false }:
 }
 
 /** A selectable pill, used for topic filters and form choices. */
-export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+export function Chip({ label, selected, onPress, disabled }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" aria-checked={selected} accessibilityLabel={label}
+    <Pressable onPress={onPress} disabled={disabled} aria-disabled={disabled} accessibilityRole="radio" aria-checked={selected} accessibilityLabel={label}
       style={({ pressed }) => [styles.chip, selected && styles.chipActive, pressed && { opacity: 0.7 }]}>
       <Text style={[styles.chipText, selected && styles.chipTextActive]}>{label}</Text>
     </Pressable>
