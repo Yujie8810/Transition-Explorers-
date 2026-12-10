@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Career Commons</title>
+    <style>
+      html, body, #root { height: 100%; }
+      body { margin: 0; overflow: hidden; }
+      #root { display: flex; flex: 1; }
+      #status-bar-background { display: none; }
+
+      @supports (-webkit-touch-callout: none) {
+        @media (display-mode: standalone) {
+          :root { --status-bar-clearance: 44px; }
+          html, body, #status-bar-background { background-color: #F7F4EB; }
+
+          /* Keep the app header below the iOS scroll-edge effect. The navigator
+             still applies any device safe-area inset inside the app. */
+          #root {
+            box-sizing: border-box;
+            padding-top: var(--status-bar-clearance);
+          }
+
+          /* WebKit samples the solid, full-width fixed area for the status bar. */
+          #status-bar-background {
+            display: block;
+            position: fixed;
+            inset: 0 0 auto;
+            height: var(--status-bar-clearance);
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="status-bar-background" aria-hidden="true"></div>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

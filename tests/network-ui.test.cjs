@@ -120,23 +120,26 @@ test('all four main tabs provide a header button that opens Inbox', () => {
   const typography = { Text: 'Text', fonts: {} };
   const imports = {
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { Pressable: 'Pressable', View: 'View', StyleSheet: { create: styles => styles } },
+    'react-native': { Platform: { OS: 'ios' }, Pressable: 'Pressable', View: 'View', StyleSheet: { create: styles => styles } },
     'expo-router': { Tabs: { Screen: 'TabScreen' }, router: { navigate: path => navigation.push(path) } },
   };
   const button = load('src/components/InboxButton.tsx', { ...imports, './Typography': typography, '../theme': { theme: { colors: {} } } });
   const TabLayout = load('src/app/(tabs)/_layout.tsx', {
     ...imports, '../../components/Typography': typography, '../../components/InboxButton': button,
     '../../theme': { theme: { colors: {} } }, react: { useContext: () => false },
-    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 62, bottom: 0 }) },
   }).default;
   const tabs = TabLayout();
   const routes = find(tabs, node => node.type === 'TabScreen').map(node => node.props.name);
   assert.deepEqual(routes, ['index', 'ask', 'people', 'profile']);
   for (const name of routes) {
-    const header = tabs.props.screenOptions({ route: { name } }).headerRight();
+    const options = tabs.props.screenOptions({ route: { name } });
+    const header = options.headerRight();
     assert.equal(header.type, button.InboxButton);
     const action = header.type();
     assert.equal(action.props.accessibilityLabel, 'Open Inbox');
+    const buttonStyle = action.props.style({ pressed: false })[0];
+    assert.ok(options.headerStyle.height - 62 > buttonStyle.minHeight);
     action.props.onPress();
   }
   assert.deepEqual(navigation, routes.map(() => '/inbox'));

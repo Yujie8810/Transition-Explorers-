@@ -1,7 +1,7 @@
 import { Text } from '../../components/Typography';
 import { Tabs } from 'expo-router';
 import { useContext, type ComponentRef, type Ref } from 'react';
-import { Pressable, Text as SymbolText, View } from 'react-native';
+import { Platform, Pressable, Text as SymbolText, View } from 'react-native';
 import { FontsReadyContext, fonts } from '../../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../../theme';
@@ -16,7 +16,11 @@ export default function TabLayout() {
   const fontsReady = useContext(FontsReadyContext);
   return (
     <Tabs screenOptions={({ route }) => ({
-      headerStyle: { backgroundColor: theme.colors.background },
+      headerStyle: {
+        backgroundColor: theme.colors.background,
+        // The default iPhone header is shorter than the Inbox button.
+        height: Platform.OS === 'ios' ? insets.top + 60 : undefined,
+      },
       headerTintColor: theme.colors.ink,
       headerTitleStyle: fontsReady ? { fontFamily: fonts.semibold, fontWeight: 'normal' } : undefined,
       tabBarActiveTintColor: theme.colors.green,
