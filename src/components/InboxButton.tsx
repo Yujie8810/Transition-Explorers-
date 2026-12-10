@@ -13,6 +13,7 @@ export function InboxButton() {
 
 const styles = StyleSheet.create({
   button: { marginRight: 8, minWidth: 48, minHeight: 48, paddingHorizontal: 12,
-    alignItems: 'center', justifyContent: 'center' },
-  label: { color: theme.colors.green, fontSize: 16, fontWeight: '700' },
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderRadius: 12, borderColor: theme.colors.green, backgroundColor: theme.colors.green },
+  label: { color: theme.colors.surface, fontSize: 16, fontWeight: '700' },
 });

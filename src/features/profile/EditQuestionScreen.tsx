@@ -10,7 +10,7 @@ import { getTopicLabel, selectTopic, TopicPicker } from '../advice/TopicPicker';
 import { Chip, ConfirmDialog } from '../advice/ui';
 
 export default function EditQuestionScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const { postedQuestions, ready, loadError, reload } = useAdvice();
   if (!ready) return <Screen title="Edit question">
     <Text>{loadError || 'Loading your question…'}</Text>
@@ -21,10 +21,10 @@ export default function EditQuestionScreen() {
     <Text>This question was removed or is not one of your posts.</Text>
     <AppButton label="Back to your questions" onPress={() => router.dismissTo('/my-questions')} />
   </Screen>;
-  return <QuestionForm key={question.id} question={question} />;
+  return <QuestionForm key={question.id} question={question} fromAdvice={from === 'advice'} />;
 }
 
-function QuestionForm({ question }: { question: PostedQuestion }) {
+function QuestionForm({ question, fromAdvice }: { question: PostedQuestion; fromAdvice: boolean }) {
   const { updateQuestion } = useAdvice();
   const [title, setTitle] = useState(question.title);
   const [body, setBody] = useState(question.body);
@@ -36,7 +36,8 @@ function QuestionForm({ question }: { question: PostedQuestion }) {
   const [discard, setDiscard] = useState(false);
   const topic = getTopicLabel(topicSelection);
   const dirty = title !== question.title || body !== question.body || topic !== question.topic || visibility !== question.visibility;
-  const back = () => router.dismissTo('/my-questions');
+  const questionRoute = { pathname: '/advice/[id]' as const, params: { id: question.id } };
+  const back = () => router.dismissTo(fromAdvice ? questionRoute : '/my-questions');
   const save = async () => {
     if (saving) return;
     if (title.trim().length < questionRules.titleMin) {
@@ -49,8 +50,8 @@ function QuestionForm({ question }: { question: PostedQuestion }) {
   };
   if (saved) return <Screen title="Question updated">
     <Text style={styles.body}>Your changes are saved. View your updated question in Explore.</Text>
-    <AppButton variant="secondary" label="Back to your questions" onPress={back} />
-    <AppButton label="View updated question" onPress={() => router.push(`/advice/${question.id}`)} />
+    {!fromAdvice ? <AppButton variant="secondary" label="Back to your questions" onPress={back} /> : null}
+    <AppButton label="View updated question" onPress={() => fromAdvice ? back() : router.push(questionRoute)} />
   </Screen>;
   return <Screen title="Edit your question" subtitle="Update the question, details, topic, or visibility.">
     <Text style={styles.label}>Your question</Text>

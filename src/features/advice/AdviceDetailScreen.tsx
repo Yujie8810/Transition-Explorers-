@@ -25,7 +25,7 @@ export default function AdviceDetailScreen() {
   // The [id] part of the URL, e.g. "first-week" for /advice/first-week.
   const { id } = useLocalSearchParams<{ id: string }>();
   const { account } = useAuth();
-  const { posts, findPost } = useAdvice();
+  const { posts, findPost, deleteQuestion } = useAdvice();
   const {
     isSaved, saveAdvice, removeAdvice,
     ready: savesReady,
@@ -52,6 +52,9 @@ export default function AdviceDetailScreen() {
   const [answerToDelete, setAnswerToDelete] = useState<string | null>(null);
   const [manageError, setManageError] = useState('');
   const [savingChange, setSavingChange] = useState(false);
+  const [questionToDelete, setQuestionToDelete] = useState<string | null>(null);
+  const [deletingQuestion, setDeletingQuestion] = useState(false);
+  const [deleteQuestionError, setDeleteQuestionError] = useState('');
   const hideNotice = useRef<ReturnType<typeof setTimeout>>(undefined);
   const post = findPost(id);
 
@@ -69,6 +72,25 @@ export default function AdviceDetailScreen() {
   const similar = findSimilar(`${post.title} ${post.body}`, post.topic, posts, { excludeId: post.id });
   const posted = isPostedQuestion(post) ? post : null;
   const parent = posted?.followUpOf ? findPost(posted.followUpOf) : undefined;
+
+  const confirmQuestionDelete = async () => {
+    if (!posted?.isMine || questionToDelete !== posted.id || deletingQuestion) return;
+    setDeletingQuestion(true);
+    setDeleteQuestionError('');
+    try {
+      await deleteQuestion(posted.id);
+    } catch (cause) {
+      setDeleteQuestionError(cause instanceof Error ? cause.message : 'Could not delete this question. Please try again.');
+      return;
+    } finally {
+      setDeletingQuestion(false);
+    }
+    setQuestionToDelete(null);
+    reloadSaves();
+    announce('Question deleted.');
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   const submitAnswer = async () => {
     if (answerPosting) return;
@@ -279,6 +301,16 @@ export default function AdviceDetailScreen() {
       <Text style={styles.followUpText}>Still unsure about “{post.title}”?</Text>
       <ActionButton label="Post a follow-up to this question"
         onPress={() => router.dismissTo({ pathname: '/ask', params: { followUp: post.id } })} />
+      {posted?.isMine ? <>
+        <ActionButton variant="secondary" label="Edit question" disabled={deletingQuestion}
+          onPress={() => router.push({ pathname: '/my-questions/[id]', params: { id: posted.id, from: 'advice' } })} />
+        <ActionButton variant="danger" label="Delete question" disabled={deletingQuestion}
+          onPress={() => { setDeleteQuestionError(''); setQuestionToDelete(posted.id); }} />
+        <ConfirmDialog destructive visible={questionToDelete === posted.id} title="Delete this question?"
+          message={deleteQuestionError || `“${posted.title}” and its answers will be permanently removed. Any follow-up questions will remain as separate posts.`}
+          cancelLabel="Keep question" confirmLabel={deletingQuestion ? 'Deleting…' : 'Delete question'} disabled={deletingQuestion}
+          onCancel={() => setQuestionToDelete(null)} onConfirm={() => void confirmQuestionDelete()} />
+      </> : null}
     </View>
   </AdviceScreen>;
 }
