@@ -50,7 +50,7 @@ export default function PeopleScreen() {
       title="Find your people"
       subtitle="Connect with graduates who can help you navigate your first job."
     >
-      <AppButton variant="secondary" label="Your Circle" onPress={() => router.push('/network')} />
+      <AppButton variant="secondary" label="Your Circle" onPress={() => router.push('/network/contacts')} />
       {!ready && !loadError ? <Text>Loading community profiles…</Text> : null}
       {loadError ? <Text accessibilityRole="alert">{loadError}</Text> : null}
       {loadError ? <AppButton variant="secondary" label="Retry loading profiles" onPress={reload} /> : null}
