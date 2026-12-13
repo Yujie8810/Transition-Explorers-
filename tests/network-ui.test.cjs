@@ -114,18 +114,26 @@ test('Inbox opens only the three Circle activity pages with their current counts
   assert.deepEqual(navigation, ['/network/requests-received', '/network/guidance-requests', '/network/check-ins']);
 });
 
-test('all four main tabs provide a header button that opens Inbox', () => {
+test('all four main tabs open Inbox and the matching help section from the header', () => {
   const navigation = [];
+  const helpNavigation = [];
   const jsx = (type, props) => ({ type, props });
   const typography = { Text: 'Text', fonts: {} };
   const imports = {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { Platform: { OS: 'ios' }, Pressable: 'Pressable', View: 'View', StyleSheet: { create: styles => styles } },
-    'expo-router': { Tabs: { Screen: 'TabScreen' }, router: { navigate: path => navigation.push(path) } },
+    'expo-router': { Tabs: { Screen: 'TabScreen' }, router: {
+      navigate: path => navigation.push(path), push: path => helpNavigation.push(path),
+    } },
   };
   const button = load('src/components/InboxButton.tsx', { ...imports, './Typography': typography, '../theme': { theme: { colors: {} } } });
+  const help = load('src/features/help/HelpEntry.tsx', {
+    ...imports, '@react-native-async-storage/async-storage': {}, react: {},
+    '../../components/Typography': typography, '../../theme': { theme: { colors: {} } },
+  });
   const TabLayout = load('src/app/(tabs)/_layout.tsx', {
     ...imports, '../../components/Typography': typography, '../../components/InboxButton': button,
+    '../../features/help/HelpEntry': help,
     '../../theme': { theme: { colors: {} } }, react: { useContext: () => false },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 62, bottom: 0 }) },
   }).default;
@@ -141,8 +149,15 @@ test('all four main tabs provide a header button that opens Inbox', () => {
     const buttonStyle = action.props.style({ pressed: false })[0];
     assert.ok(options.headerStyle.height - 62 > buttonStyle.minHeight);
     action.props.onPress();
+    const helpHeader = options.headerLeft();
+    assert.equal(helpHeader.type, help.HelpButton);
+    const helpAction = helpHeader.type(helpHeader.props);
+    assert.equal(helpAction.props.children.props.children, 'Need Help?');
+    helpAction.props.onPress();
   }
   assert.deepEqual(navigation, routes.map(() => '/inbox'));
+  assert.deepEqual(helpNavigation.map(({ pathname, params }) => [pathname, params.section]),
+    routes.map(name => ['/help', name]));
 });
 
 test('Circle section pages show their own content and provide a return to Circle', () => {

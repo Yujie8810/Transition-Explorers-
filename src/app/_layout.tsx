@@ -11,6 +11,7 @@ import { ProfileProvider } from '../state/ProfileContext';
 import { Screen } from '../components/Screen';
 import { AppButton } from '../components/AppButton';
 import { HomeButton } from '../components/HomeButton';
+import { CloseHelpButton } from '../features/help/HelpEntry';
 import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 import { AnswersProvider } from '../features/advice/AnswersProvider';
 import type { Account } from '../features/auth/accountStore';
@@ -92,6 +93,13 @@ function RootNavigator() {
     }}>
     <Stack.Protected guard={!!account}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="help" options={{
+        title: 'Help', presentation: 'modal', headerBackVisible: false,
+        headerRight: () => <CloseHelpButton />,
+      }} />
+      <Stack.Screen name="help/[topic]" options={{
+        title: 'Help', presentation: 'modal', headerBackVisible: false, headerRight: () => null,
+      }} />
       <Stack.Screen name="inbox" options={{ title: 'Inbox' }} />
       <Stack.Screen name="advice/[id]" options={{ title: 'Advice' }} />
       <Stack.Screen name="people/[id]" options={{ title: 'Graduate profile' }} />

@@ -6,6 +6,7 @@ import { FontsReadyContext, fonts } from '../../components/Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../../theme';
 import { InboxButton } from '../../components/InboxButton';
+import { HelpButton } from '../../features/help/HelpEntry';
 
 // These route names match the files in src/app/(tabs).
 // Tabs automatically highlight the active destination.
@@ -22,6 +23,7 @@ export default function TabLayout() {
         height: Platform.OS === 'ios' ? insets.top + 60 : undefined,
       },
       headerTintColor: theme.colors.ink,
+      headerTitleAlign: 'center',
       headerTitleStyle: fontsReady ? { fontFamily: fonts.semibold, fontWeight: 'normal' } : undefined,
       tabBarActiveTintColor: theme.colors.green,
       // Highlight the full active tab (icon and label) using the shared lime accent.
@@ -57,6 +59,7 @@ export default function TabLayout() {
         paddingBottom: 6 + insets.bottom,
       },
       headerRight: () => <InboxButton />,
+      headerLeft: () => <HelpButton section={route.name} />,
     })}>
       <Tabs.Screen name="index" options={{ title: 'Explore' }} />
       <Tabs.Screen name="ask" options={{ title: 'Ask' }} />
