@@ -129,7 +129,7 @@ test('all four main tabs open Inbox and the matching help section from the heade
   const button = load('src/components/InboxButton.tsx', { ...imports, './Typography': typography, '../theme': { theme: { colors: {} } } });
   const help = load('src/features/help/HelpEntry.tsx', {
     ...imports, '@react-native-async-storage/async-storage': {}, react: {},
-    '../../components/Typography': typography, '../../theme': { theme: { colors: {} } },
+    '../../components/Typography': typography, '../../theme': { theme: { colors: {}, spacing: { sm: 8 } } },
   });
   const TabLayout = load('src/app/(tabs)/_layout.tsx', {
     ...imports, '../../components/Typography': typography, '../../components/InboxButton': button,

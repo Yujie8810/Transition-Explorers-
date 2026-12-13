@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../../components/Typography';
 import { theme } from '../../theme';
 
@@ -22,7 +22,7 @@ export function HelpButton({ section }: { section: string }) {
 export function CloseHelpButton() {
   return <Pressable accessibilityRole="button" accessibilityLabel="Close help"
     onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
-    style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+    style={({ pressed }) => [styles.button, Platform.OS === 'web' && styles.closePill, pressed && styles.pressed]}>
     <Text style={styles.label}>Close</Text>
   </Pressable>;
 }
@@ -57,6 +57,11 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center',
     paddingHorizontal: 8,
+  },
+  closePill: {
+    minHeight: 44, paddingHorizontal: 12, marginEnd: theme.spacing.sm,
+    backgroundColor: theme.colors.surface, borderColor: theme.colors.border,
+    borderWidth: 1, borderRadius: 22,
   },
   label: { color: theme.colors.green, fontSize: 14, fontWeight: '700' },
   helpLabel: { fontSize: 16 },

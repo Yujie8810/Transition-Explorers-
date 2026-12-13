@@ -16,7 +16,7 @@ import { AuthProvider, useAuth } from '../features/auth/AuthProvider';
 import { AnswersProvider } from '../features/advice/AnswersProvider';
 import type { Account } from '../features/auth/accountStore';
 import { useContext, type ReactNode } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
 import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
@@ -84,6 +84,11 @@ function AccountProviders({
 function RootNavigator() {
   const { account } = useAuth();
   const fontsReady = useContext(FontsReadyContext);
+  const webHelpHeader = Platform.OS === 'web' ? {
+    headerTitleAlign: 'center' as const,
+    // The web stack inserts its default back button when headerLeft is omitted.
+    headerLeft: () => null,
+  } : undefined;
   return <Stack screenOptions={{
       headerTitleStyle: fontsReady ? { fontFamily: fonts.semibold, fontWeight: 'normal' } : undefined,
       headerStyle: { backgroundColor: theme.colors.background },
@@ -95,10 +100,13 @@ function RootNavigator() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="help" options={{
         title: 'Help', presentation: 'modal', headerBackVisible: false,
+        ...webHelpHeader,
         headerRight: () => <CloseHelpButton />,
       }} />
       <Stack.Screen name="help/[topic]" options={{
-        title: 'Help', presentation: 'modal', headerBackVisible: false, headerRight: () => null,
+        title: 'Help', presentation: 'modal', headerBackVisible: false,
+        ...webHelpHeader,
+        headerRight: () => null,
       }} />
       <Stack.Screen name="inbox" options={{ title: 'Inbox' }} />
       <Stack.Screen name="advice/[id]" options={{ title: 'Advice' }} />
